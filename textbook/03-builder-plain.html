@@ -1,0 +1,2325 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>3장 빌더 (Builder) (쉬운 말 판) — 파이썬 디자인 패턴 · 객체지향프로그래밍.대구과학고등학교.2학기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=20261119144943">
+<link rel="stylesheet" href="assets/pyrun.css?v=20261119144943">
+<script>
+  /* 테마는 페이지 렌더 전에 적용해야 깜빡임이 없다. 저장소 접근이 막힌 환경도 고려. */
+  try { var t = localStorage.getItem("dp-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  /* 장 페이지는 기본이 쪽 넘기기(넓은 화면). 선택은 textbook-pages.js 가 dp-tb-paged 에 기억한다. */
+  try { var pv = localStorage.getItem("dp-tb-paged"); if (pv === "1" || (pv === null && innerWidth >= 900)) document.documentElement.classList.add("tb-paged"); } catch (e) { if (innerWidth >= 900) document.documentElement.classList.add("tb-paged"); }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block"></head>
+<body class="chapter" data-part="생성 패턴">
+<header class="topbar">
+  <a class="brand" href="index.html">파이썬 디자인 패턴</a>
+  <span class="course">객체지향프로그래밍.대구과학고등학교.2학기</span>
+  <span class="crumb">3장 · 빌더 (Builder) · 쉬운 말 판</span>
+  <a class="glossary-link" href="glossary.html">용어집</a>
+  <button class="theme-toggle" type="button" aria-label="밝기 모드 전환">◐</button>
+</header>
+<div class="layout">
+  <nav class="side-toc" aria-label="이 장의 목차"><ol><li><a href="#goals">학습 목표</a></li><li><a href="#context">1. 상황</a></li><li><a href="#naive">2. 순진한 설계와 그 한계</a></li><li><a href="#structure">3. 패턴의 구조</a></li><li><a href="#implementation">4. 패턴 적용</a></li><li><a href="#pythonic">5. 파이썬다운 변형</a></li><li><a href="#tradeoffs">6. 트레이드오프와 관련 패턴</a></li><li><a href="#exercises">7. 연습문제</a></li></ol></nav>
+  <main class="content">
+    <header class="hero"><span class="part">3장 · 생성 패턴 · 쉬운 말 판</span><h1>빌더 (Builder)</h1><p class="subtitle">한 번에 만들기 어려운 객체를, 단계적으로 읽히게 조립하기</p></header>
+    <section id="goals">
+  <h2>학습 목표</h2>
+  <ol>
+    <li>생성자에 선택 인자가 줄줄이 붙는 문제(점층적 생성자)와, 덜 만들어진 객체가 돌아다니는 문제를 찾아낼 수 있다. 그리고 "조금씩 조립하기"와 "완성할 때 한 번에 검사하기"를 나누는 빌더로 고칠 수 있다.</li>
+    <li>"빌더"라는 이름의 두 가지를 구별할 수 있다. 하나는 GoF 빌더(감독 역할의 Director가 같은 절차로 여러 모양의 결과를 만든다)이고, 다른 하나는 점으로 이어 쓰는 유창한 빌더다. 이름만 같고 목적이 다르다.</li>
+    <li>파이썬의 키워드 인자·<code>dataclass</code>·<code>dataclasses.replace</code>가 빌더 대신 할 수 있는 일이 얼마나 되는지, 그래도 빌더가 필요한 때는 언제인지 판단할 수 있다.</li>
+  </ol>
+  <div class="callout"><strong>핵심 한 줄</strong> 빌더는 두 경우에 쓴다. 객체의 조각이 여러 곳에서 조건에 따라 하나씩 쌓일 때, 또는 같은 절차로 여러 모양의 결과를 내야 할 때다. 값이 한자리에서 다 정해진다면 <code>이름=값</code>으로 부르는 생성자로 충분하다.</div>
+  <div class="callout"><strong>처음이라면 이 그림부터</strong> 국수집의 맞춤 주문서를 떠올려 보자. 손님은 주문서에 면·국물·토핑을 아무 순서로나 적는다. 적는 동안에는 빈칸이 있어도 괜찮다. 다 적고 "제출"하면 접수 창구가 그때 한 번에 검사한다. 예를 들어 국물 없이 토핑만 주문했다면 돌려보낸다. 검사를 통과해 접수된 주문은 더 고치지 못한다. 여기서 주문서가 <strong>빌더</strong>이고, 접수된 주문이 <strong>완성품</strong>이다.<br>
+  이야기가 하나 더 있다. 접수된 주문을 "면 → 국물 → 토핑" 순서로 읽어 주는 담당자가 있다. 이 담당자를 주방에 연결하면 음식이 나온다. 안내 데스크에 연결하면 "칼국수, 멸치 국물, 김 추가"라는 안내문이 나온다. 읽어 주는 순서(절차)는 하나인데, 결과의 모양이 다르다. 이것이 원래의 빌더(GoF 빌더)다. 아래 쿼리 이야기는 이 그림을 코드로 옮긴 것이다.</div>
+  <div class="callout"><strong>이 장에서 무엇을 챙길까</strong>
+    <ul>
+      <li><strong>꼭 알아야 하는 것</strong> ① 조립하는 동안의 덜 된 상태는 빌더가 맡고, 검사를 통과한 완성품은 따로 맡는다. 그래서 틀린 완성품은 아예 생기지 않는다. ② "빌더"라는 이름이 두 가지다. 점으로 이어 쓰는 유창한 빌더(<code>.a().b().build()</code>)와, 같은 절차로 여러 결과를 내는 GoF 빌더는 푸는 문제가 다르다. ③ 파이썬에서는 키워드 인자와 <code>dataclass</code>가 많은 경우 빌더를 대신한다. 조각이 여러 곳에서 조건에 따라 쌓일 때만 빌더가 필요하다.</li>
+      <li><strong>알면 좋은 것</strong> <code>dataclasses.replace</code>로 바꿀 수 없는 객체에서 일부만 바꾼 새 객체를 만드는 법, GoF 빌더에서 Director와 렌더러가 일을 나누는 방식.</li>
+      <li><strong>처음 읽을 때는 몰라도 되는 것</strong> <code>typing.Self</code>, <code># type: ignore</code>, <code>kw_only</code>의 세부. 연습문제를 풀 때 다시 찾아보면 된다.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="context">
+  <h2>1. 상황<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;하은의 코드에서 어떤 사고들이 일어났을까? 공통 원인은 무엇일까?&quot;, &quot;&#x27;HAVING을 쓰려면 GROUP BY도 있어야 한다&#x27;는 규칙은 왜 지켜지지 않았을까?&quot;, &quot;to_summary()를 to_sql()을 복사해 만들었더니 어떤 일이 생겼을까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+  <p>하은은 쇼핑몰 회사의 데이터 분석가다. 회사에는 판매 데이터를 모아 차트로 보여 주는 화면이 있다. 이런 분석 체계를 <dfn class="term" id="term-business-intelligence" data-term="business-intelligence" title="비즈니스 인텔리전스 — 사내 데이터를 집계·시각화해 의사 결정을 돕는 분석 체계(대시보드 등).">BI</dfn>라 하고, 그 화면을 대시보드라 한다. 하은은 대시보드에 "기간별 매출" 차트를 만들었다. 데이터베이스에서 값을 꺼내려면 데이터베이스에 질문하는 언어인 <dfn class="term" id="term-structured-query-language" data-term="structured-query-language" title="관계형 데이터베이스에 질의하고 데이터를 다루는 표준 언어.">SQL</dfn>로 문장(쿼리)을 써야 한다. 처음에는 SQL 문장 한 줄이면 충분했다. 하은은 이것을 <code>SalesQuery</code> 클래스로 감쌌다.</p>
+  <p>차트가 스무 개로 늘었다. 지역 필터와 회원 등급 필터가 붙었다. 어떤 차트는 매출을 월별로 묶고, 일정 금액 이상인 달만 보여 준다. SQL에서 "무엇을 기준으로 묶을지"는 <code><dfn class="term" id="term-group-by-having" data-term="group-by-having" title="GROUP BY는 행을 열 값별 그룹으로 묶어 집계(SUM 등)하는 기준이고, HAVING은 집계가 끝난 그룹에 거는 조건이다(WHERE는 집계 전 행에 거는 조건).">GROUP BY</dfn></code>로 쓰고, "묶은 뒤에 거는 조건"은 <code>HAVING</code>으로 쓴다. 하은은 새 요구가 올 때마다 생성자에 선택 인자를 하나씩 더했다.</p>
+  <p>그러자 사고가 이어졌다.</p>
+  <ul>
+    <li>기간 없이 지역만 걸자 SQL 문법 오류가 났다.</li>
+    <li>누군가 <code>GROUP BY</code> 없이 <code>HAVING</code>만 붙였다. 묶지도 않았는데 "묶은 뒤의 조건"을 건 것이다. 팀은 "HAVING을 쓰려면 GROUP BY도 있어야 한다"는 <mark class="ans">규칙을 정했지만 검사할 자리가 없었다</mark>.</li>
+    <li>팀장이 차트마다 한국어 요약을 띄워 달라고 했다. 하은은 SQL을 만드는 <code>to_sql()</code>을 복사해서 요약을 만드는 <code>to_summary()</code>를 만들었다. 한 달 뒤 보니 <mark class="ans">VIP 매출 요약에 회원 등급 조건이 빠져 있었다</mark>. 복사하다 한 줄을 놓친 것이다.</li>
+  </ul>
+  <p>세 사고는 뿌리가 같다. <mark class="ans">쿼리를 조립하는 과정에 검사할 시점도, 하나뿐인 절차도 없었다</mark>. 생성자는 받은 값을 그냥 저장할 뿐 조합이 맞는지 보지 않았다. 그리고 "조건이 있으면 무엇을 덧붙인다"는 조립 순서가 두 메서드에 따로 적혀 있었다.</p>
+</section>
+
+<section id="naive">
+  <h2>2. 순진한 설계와 그 한계<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;점층적 생성자는 무엇일까? None, \&quot;VIP\&quot;, None, None 같은 호출이 왜 읽기 어려울까?&quot;, &quot;데모 [2], [3]의 잘못된 SQL은 왜 막히지 않고 데이터베이스까지 갔을까?&quot;, &quot;파이썬의 키워드 인자만으로 풀리는 문제와 풀리지 않는 문제는 각각 무엇일까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+  <p class="lead-in">하은의 <code>SalesQuery</code>다. 선택 인자가 늘 때마다 생성자의 매개변수를 하나씩 덧붙였다. 그러다 보니 부르는 쪽은 긴 인자 목록을 써야 하고, 각 값이 무엇인지는 몇 번째 자리에 있는지로만 알 수 있다. 망원경(telescope)의 통이 하나씩 늘어나듯 매개변수가 길어지는 이 모양을 <dfn class="term" id="term-telescoping-constructor" data-term="telescoping-constructor" title="선택 인자가 늘 때마다 생성자 매개변수를 하나씩 덧붙여, 호출부가 위치로만 구분되는 긴 인자 목록(None 행렬)을 쓰게 되는 안티패턴.">점층적 생성자</dfn>(telescoping constructor)라 한다.</p>
+  <p class="lead-in">생성자와 데모 [1]의 호출부를 비교해 보자. 그리고 <code>to_summary()</code>가 <code>to_sql()</code>을 따라 하다 무엇을 놓쳤는지 찾아보자. 표기 두 가지를 먼저 풀어 둔다. <code>str | None = None</code>은 "문자열이거나 None이고, 값을 안 주면 None"이라는 뜻이다. <code>if self.start:</code>는 값이 None이거나 빈 문자열이면 거짓이 되어 그 줄을 건너뛴다.</p>
+  <figure class="code"><figcaption>순진한 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;03 빌더 — 순진한 코드: 선택 인자를 생성자에 계속 덧붙인 SalesQuery.
+
+상황: 하은은 대시보드 요구가 들어올 때마다 SalesQuery 생성자에 선택 인자를 하나씩
+추가했다. to_sql()은 문자열을 순서대로 이어 붙이고, to_summary()는 그 분기를
+복사해 한국어 요약을 만든다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+
+class SalesQuery:
+    &quot;&quot;&quot;매출 쿼리 하나. 만드는 즉시 완성되어야 한다.&quot;&quot;&quot;
+
+    def __init__(self, start: str | None = None, region: str | None = None,
+                 tier: str | None = None, group_by: str | None = None,
+                 having: str | None = None) -&gt; None:
+        &quot;&quot;&quot;⚠ 문제: 선택 인자가 늘 때마다 매개변수가 하나씩 길어진다.&quot;&quot;&quot;
+        self.start, self.region, self.tier = start, region, tier
+        self.group_by, self.having = group_by, having
+        # ⚠ 문제: having만 있고 group_by가 없는 조합을 검사할 자리가 없다.
+
+    def to_sql(self) -&gt; str:
+        &quot;&quot;&quot;조건을 순서대로 이어 붙인다.&quot;&quot;&quot;
+        # 조각을 순서대로 덧붙인다. &quot;지금이 첫 조건인가&quot;라는 숨은 상태를 아무도 관리하지 않는다.
+        sql = &quot;SELECT SUM(amount) FROM orders&quot;
+        if self.start:
+            sql += f&quot; WHERE order_date &gt;= &#x27;{self.start}&#x27;&quot;
+        if self.region:
+            sql += f&quot; AND region = &#x27;{self.region}&#x27;&quot;  # ⚠ 문제: 첫 조건이면 &quot;WHERE AND&quot;가 된다
+        if self.tier:
+            sql += f&quot; AND tier = &#x27;{self.tier}&#x27;&quot;
+        if self.group_by:
+            sql += f&quot; GROUP BY {self.group_by}&quot;
+        if self.having:
+            sql += f&quot; HAVING {self.having}&quot;
+        return sql
+
+    def to_summary(self) -&gt; str:
+        &quot;&quot;&quot;to_sql()의 분기를 따라 하며 요약을 만든다.&quot;&quot;&quot;
+        # SQL과 같은 정의를 다른 말로 표현할 뿐인데, 조립 절차를 통째로 다시 쓴다.
+        parts = [&quot;매출 합계&quot;]
+        if self.start:
+            parts.append(f&quot;{self.start} 이후&quot;)
+        if self.region:
+            parts.append(f&quot;지역 {self.region}&quot;)
+        # ⚠ 문제: 복사하다 tier 분기를 빠뜨렸다. 조립 절차가 두 벌이라 언젠가 어긋난다.
+        return &quot;, &quot;.join(parts)
+
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;[1] 호출부: 어느 None이 무엇인지 위치로만 구분된다&quot;)
+    # 세 번째 자리가 등급이라는 것은 생성자 정의를 열어 봐야 안다.
+    q = SalesQuery(&quot;2026-01-01&quot;, None, &quot;VIP&quot;, None, None)
+    print(&quot;  &quot;, q.to_sql())
+
+    print(&quot;[2] 기간 없이 지역만 걸면 문법 오류가 난다&quot;)
+    # 키워드로 부르면 None 행렬은 피하지만, 아래 문법 오류는 그대로다.
+    print(&quot;  &quot;, SalesQuery(region=&quot;서울&quot;).to_sql())
+
+    print(&quot;[3] GROUP BY 없는 HAVING도 그대로 만들어진다 (팀 규칙 위반)&quot;)
+    print(&quot;  &quot;, SalesQuery(having=&quot;SUM(amount) &gt; 100&quot;).to_sql())
+
+    print(&quot;[4] 요약에서 VIP 조건이 빠졌다&quot;)
+    print(&quot;  &quot;, q.to_summary())</code></pre></figure>
+  <ul>
+    <li><strong>None 행렬.</strong> 데모 [1]의 호출을 보자. <mark class="ans"><code>None, "VIP", None, None</code>은 위치로만 의미가 정해진다</mark>. 세 번째 자리가 회원 등급이라는 것은 생성자 정의를 열어 봐야 안다. None이 줄지어 있어서 하나만 자리를 잘못 놓아도 알아채기 어렵다.</li>
+    <li><strong><mark class="ans">검사할 시점이 없다.</mark></strong> 생성자를 한 번 부르면 객체가 다 만들어져야 한다. 조합이 맞는지 따질 틈이 없다. 그래서 데모 [2]의 <code>WHERE</code> 없이 시작하는 <code>AND</code>나, 데모 [3]의 <code>GROUP BY</code> 없는 <code>HAVING</code>이 그대로 데이터베이스까지 간다. 잘못은 데이터베이스가 오류를 낼 때에야 드러난다.</li>
+    <li><strong>조립 절차가 두 벌이다.</strong> "어떤 조건이 있으면 무엇을 덧붙인다"는 절차를 <code>to_sql()</code>과 <code>to_summary()</code>가 따로따로 들고 있다. 한쪽만 고치거나 한쪽에서 빠뜨리면 둘이 어긋난다. 데모 [4]가 그 결과다.</li>
+  </ul>
+  <p>첫 문제는 쉽게 풀린다. <mark class="ans">파이썬이라면 키워드로 부르기만 해도 첫 문제는 사라진다</mark>. <code>SalesQuery(tier="VIP")</code>처럼 쓰면 무엇이 무엇인지 바로 보인다. 하지만 나머지 두 문제, 곧 검사할 시점이 없는 것과 절차가 두 벌인 것은 그대로 남는다.</p>
+</section>
+
+<section id="structure">
+  <h2>3. 패턴의 구조<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;GoF 빌더의 핵심인 &#x27;같은 절차, 다른 표현&#x27;을 하은의 경우에 대입해 보자. 절차와 표현은 각각 무엇일까?&quot;, &quot;감독(Director)과 빌더는 각각 무엇을 알고, 무엇은 모를까?&quot;, &quot;유창한 빌더(메서드 체이닝)는 GoF 빌더와 푸는 문제가 어떻게 다를까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+  <p>GoF는 빌더의 의도를 이렇게 썼다. "복잡한 객체의 생성 과정과 표현 방법을 분리하여, 동일한 생성 절차에서 서로 다른 표현 결과를 만들 수 있게 한다." 여기서 "표현"은 결과물의 모양이라는 뜻이다. 핵심 낱말은 <em>같은 절차</em>와 <em>다른 표현</em>이다. 하은의 경우에 대입해 보자. <mark class="ans">절차는 "필터 → 묶기"이고, 표현은 SQL과 요약이다</mark>. 필터를 넣고 묶는 순서는 하나인데, 결과는 SQL 문장으로도, 한국어 요약으로도 나와야 한다.</p>
+  <p>그런데 요즘 개발자들이 "빌더"라고 하면 대개 다른 것을 떠올린다. <code>Builder().a(1).b(2).build()</code>처럼 메서드를 점으로 이어 쓰는 모양이다. 각 메서드가 자기 자신을 돌려주기 때문에 이렇게 이어 쓸 수 있다. 이렇게 이어 쓰도록 짠 사용 방식을 <dfn class="term" id="term-fluent-interface" data-term="fluent-interface" title="메서드가 자신(self)을 돌려주어 `b.select(...).where(...).build()`처럼 호출을 한 문장으로 이어 쓰게 만든 API 스타일; 빌더에서 선택 사항이 많은 객체를 읽히게 조립하는 데 흔히 쓴다.">유창한 인터페이스</dfn>라 한다. 문장을 읽듯 술술 읽힌다는 뜻이다. 다른 코드가 가져다 쓰라고 내놓은 함수·메서드의 약속을 <dfn class="term" id="term-application-programming-interface" data-term="application-programming-interface" title="프로그램이 다른 프로그램·서비스의 기능을 호출하기 위해 약속한 인터페이스.">API</dfn>라 하는데, 유창한 인터페이스는 그 API를 짜는 한 가지 방식이다.</p>
+  <p>이렇게 쓰는 빌더를 유창한 빌더라 부르자. 유창한 빌더에는 Director도, 여러 모양의 결과도 없다. 목적이 다르다. 만든 뒤에는 상태를 바꿀 수 없는 객체를 <dfn class="term" id="term-immutable-object" data-term="immutable-object" title="생성된 뒤 상태를 바꿀 수 없는 객체; 공유해도 안전하고 해시 키로 쓸 수 있다.">불변</dfn> 객체라 하는데, 유창한 빌더의 목적은 <mark class="ans">"선택 사항이 많은 객체 하나를 읽히게, 검증된 불변 상태로 만들기"</mark>다. 이름은 같지만 푸는 문제가 다르다. 이 장은 둘 다 다룬다.</p>
+  <figure class="diagram">
+    <svg viewBox="0 0 640 250" role="img" aria-label="GoF 빌더 구조: QueryDirector가 QueryRenderer의 단계를 부르고, SqlRenderer와 SummaryRenderer가 각 단계를 자기 표현으로 쌓는다"><defs>
+<marker id="triangle" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path class="marker-hollow" d="M1 1 L11 6 L1 11 Z"/></marker>
+<marker id="arrow" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="marker-fill" d="M1 1 L11 6 L1 11" fill="none" style="fill:none;stroke-width:1.4"/></marker>
+<marker id="diamond" viewBox="0 0 16 10" refX="1" refY="5" markerWidth="16" markerHeight="10" orient="auto-start-reverse"><path class="marker-hollow" d="M1 5 L8 1 L15 5 L8 9 Z"/></marker>
+<marker id="diamond-fill" viewBox="0 0 16 10" refX="1" refY="5" markerWidth="16" markerHeight="10" orient="auto-start-reverse"><path class="marker-fill" d="M1 5 L8 1 L15 5 L8 9 Z"/></marker>
+</defs>
+      <text class="uml-note" x="20" y="22">[Director]</text>
+      <g class="uml-class" transform="translate(20,30)">
+        <rect width="220" height="56"/>
+        <text class="uml-name" x="110" y="22">QueryDirector</text>
+        <line x1="0" y1="32" x2="220" y2="32"/>
+        <text class="uml-member" x="10" y="48">+ construct(query, renderer)</text>
+      </g>
+      <text class="uml-note" x="360" y="22">[Builder]</text>
+      <g class="uml-class" transform="translate(360,30)">
+        <rect width="240" height="72"/>
+        <text class="uml-name uml-abstract" x="120" y="22">QueryRenderer</text>
+        <line x1="0" y1="32" x2="240" y2="32"/>
+        <text class="uml-member uml-abstract" x="10" y="50">+ add_filters(conds)</text>
+        <text class="uml-member uml-abstract" x="10" y="66">+ add_grouping(cols)</text>
+      </g>
+      <path class="uml-dep" d="M240 58 H360" marker-end="url(#arrow)"/>
+      <text class="uml-label" x="262" y="50">단계를 부른다</text>
+      <g class="uml-class highlight" transform="translate(300,160)">
+        <rect width="150" height="56"/>
+        <text class="uml-name" x="75" y="22">SqlRenderer</text>
+        <line x1="0" y1="32" x2="150" y2="32"/>
+        <text class="uml-member" x="10" y="48">+ result(): str</text>
+      </g>
+      <g class="uml-class highlight" transform="translate(470,160)">
+        <rect width="160" height="56"/>
+        <text class="uml-name" x="80" y="22">SummaryRenderer</text>
+        <line x1="0" y1="32" x2="160" y2="32"/>
+        <text class="uml-member" x="10" y="48">+ result(): str</text>
+      </g>
+      <path class="uml-inherit" d="M375 160 V130 H480 V102" marker-end="url(#triangle)"/>
+      <path class="uml-inherit" d="M550 160 V130 H480" />
+      <text class="uml-note" x="300" y="240">[Concrete Builder] result()는 각자 가진다</text>
+      <text class="uml-note" x="20" y="130">절차(순서·생략 규칙)는 Director만 안다.</text>
+      <text class="uml-note" x="20" y="150">렌더러는 단계 하나를 표현만 한다.</text>
+    </svg>
+    <figcaption>그림 3-1. GoF 빌더의 참여자. 두 제품은 공통 부모 타입이 없으므로 result()는 추상 인터페이스에 두지 않는다.</figcaption>
+  </figure>
+  <p>그림의 Director와 렌더러는 GoF 빌더의 참여자다. 렌더러(renderer)는 "그려 내는 것", 곧 결과를 어떤 모양으로 만들어 내는 객체다. 이 장에서는 SQL을 만드는 렌더러와 요약을 만드는 렌더러가 GoF가 말한 구체 빌더 역할을 한다.</p>
+  <div class="table-wrap"><table>
+    <thead><tr><th>역할</th><th>이 장의 클래스</th><th>하는 일</th></tr></thead>
+    <tbody>
+      <tr><td>감독(Director)</td><td><code>QueryDirector</code></td><td><mark class="ans">어떤 단계를, 어떤 순서로, 언제 건너뛸지 정한다</mark></td></tr>
+      <tr><td>빌더(Builder)</td><td><code>QueryRenderer</code></td><td>"필터 넣기", "묶기" 같은 단계의 목록만 약속한다. <mark class="ans">순서는 모른다</mark></td></tr>
+      <tr><td>구체 빌더(Concrete Builder)</td><td><code>SqlRenderer</code>, <code>SummaryRenderer</code></td><td>각 단계를 자기 모양(SQL 또는 요약)으로 쌓고, <code>result()</code>로 결과를 내준다</td></tr>
+      <tr><td>유창한 빌더</td><td><code>QueryBuilder</code> → <code>Query</code></td><td>조각을 하나씩 모았다가 <code>build()</code>에서 검사하고, 바꿀 수 없는 완성품을 낸다</td></tr>
+    </tbody>
+  </table></div>
+  <p>감독과 빌더가 아는 것을 나눠 보면 이렇다. 감독은 순서와 건너뛰기 규칙을 알지만 SQL이나 요약의 모양은 모른다. 렌더러는 단계 하나를 자기 모양으로 적는 법만 알고, 다음에 어떤 단계가 올지는 모른다.</p>
+</section>
+
+<section id="implementation">
+  <h2>4. 패턴 적용<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;유창한 빌더에서 build()는 무슨 일을 할까? 검증이 왜 그곳에 모여 있을까?&quot;, &quot;&#x27;조립 중에는 관대하게, 완성 시에는 엄격하게&#x27;는 무슨 뜻일까?&quot;, &quot;GoF 빌더에서 조립 절차의 유일한 주인은 누구일까? 덕분에 SQL과 요약이 어긋나는 일이 왜 사라졌을까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+  <h3>4.1 유창한 빌더: 조립과 완성을 나눈다</h3>
+  <p class="lead-in">먼저 실제 현장에서 더 흔한 유창한 빌더로 앞의 두 문제를 푼다. 핵심은 클래스를 둘로 나누는 것이다. 조각을 모으는 <code>QueryBuilder</code>와, 다 만든 쿼리인 <code>Query</code>다. 빌더의 메서드는 끝에서 <code>return self</code>로 자기 자신을 돌려준다. 그래서 <code>.where(...).where(...)</code>처럼 호출을 점으로 이어 붙일 수 있다. 이렇게 이어 붙이는 기법을 <dfn class="term" id="term-method-chaining" data-term="method-chaining" title="메서드가 객체 자신을 돌려주게 하여 여러 호출을 점(.)으로 이어 붙이는 기법.">메서드 체이닝</dfn>이라 한다(chain은 사슬이다). 메서드의 반환 타입 힌트 <code><dfn class="term" id="term-typing-self" data-term="typing-self" title="&#x27;이 메서드가 호출된 객체의 실제 클래스&#x27;를 뜻하는 반환 타입 힌트(3.11+); 하위 클래스에서 체이닝해도 타입이 유지된다.">Self</dfn></code>(<code>typing.Self</code>)는 "이 메서드를 부른 바로 그 객체의 클래스"라는 뜻이다.</p>
+  <p class="lead-in">읽을 때 두 가지를 보자. 첫째, 바꿀 수 있는 리스트가 어느 클래스에만 있는가. 둘째, 검사가 왜 <code>build()</code>에 모여 있는가. 여기서 하는 검사는 필드 하나만 보는 검사가 아니다. "HAVING이 있으면 GROUP BY도 있어야 한다"처럼 여러 필드를 함께 놓고 보는 검사다. 이것을 <dfn class="term" id="term-cross-field-validation" data-term="cross-field-validation" title="필드 하나가 아니라 여러 필드의 조합에 걸린 제약(예: HAVING이 있으면 GROUP BY도 있어야 함)을 검사하는 것.">교차 검증</dfn>이라 한다. 처음 나오는 표기도 풀어 둔다.</p>
+  <ul>
+    <li><code>tuple[str, ...]</code>: "문자열이 몇 개든 들어 있는 튜플"이다. <code>...</code>은 개수가 자유라는 뜻이다.</li>
+    <li><code>@dataclass(frozen=True)</code>: 필드 목록만 적으면 생성자를 자동으로 만들어 준다. <code>frozen=True</code>라서 만든 뒤에는 필드에 다른 값을 넣을 수 없다.</li>
+    <li><code>" AND ".join(조각들)</code>: 조각들 사이사이에 <code>" AND "</code>를 끼워 한 문자열로 잇는다. <code>" AND ".join(["a", "b"])</code>는 <code>"a AND b"</code>다.</li>
+  </ul>
+  <figure class="code"><figcaption>패턴 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;03 빌더 — 패턴 코드: 유창한 빌더로 조립하고, build()에서 한 번에 검증한다.
+
+상황: 순진한 코드의 SalesQuery는 None 행렬, &quot;WHERE AND&quot; 오류, 검사 없는 HAVING을
+안고 있었다. 여기서는 &#x27;조립하는 객체&#x27;(QueryBuilder)와 &#x27;완성된 쿼리&#x27;(Query)를 나눈다.
+[Builder] QueryBuilder / [Product] Query
+&quot;&quot;&quot;
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Self  # 3.11+: &quot;이 메서드가 불린 객체의 실제 클래스&quot;
+
+
+@dataclass(frozen=True)
+class Query:
+    &quot;&quot;&quot;[Product] 검증을 통과한 완성품. frozen이고 필드가 튜플이라 만든 뒤 바뀌지 않는다.
+
+    반쯤 만들어진 Query는 없다. 불완전한 상태는 빌더에만 머물기 때문이다.
+    그래서 Query를 받은 쪽은 &quot;이게 유효한가&quot;를 다시 따지지 않아도 된다.
+    &quot;&quot;&quot;
+
+    where: tuple[str, ...]
+    group_by: tuple[str, ...]
+    having: tuple[str, ...]
+
+    def to_sql(self) -&gt; str:
+        &quot;&quot;&quot;조건을 모아 두었다가 한 번에 붙인다. &#x27;첫 조건인가&#x27;를 따질 일이 없다.&quot;&quot;&quot;
+        sql = &quot;SELECT SUM(amount) FROM orders&quot;
+        if self.where:
+            sql += &quot; WHERE &quot; + &quot; AND &quot;.join(self.where)
+        if self.group_by:
+            sql += &quot; GROUP BY &quot; + &quot;, &quot;.join(self.group_by)
+        if self.having:
+            sql += &quot; HAVING &quot; + &quot; AND &quot;.join(self.having)
+        return sql
+
+
+class QueryBuilder:
+    &quot;&quot;&quot;[Builder] 조립 중의 불완전한 상태는 여기에만 있다(가변 리스트).&quot;&quot;&quot;
+
+    def __init__(self) -&gt; None:
+        &quot;&quot;&quot;빈 상태에서 시작한다. 리스트(가변)는 조립 중에만 쓰고 완성품에는 넘기지 않는다.&quot;&quot;&quot;
+        self._where: list[str] = []
+        self._group_by: list[str] = []
+        self._having: list[str] = []
+
+    # 반환 타입을 Self로 두면 하위 클래스 빌더에서 이어 불러도 타입이 유지된다.
+    def where(self, cond: str) -&gt; Self:
+        &quot;&quot;&quot;조건 하나를 더한다. 자신을 돌려주어 점으로 이어 부를 수 있다.&quot;&quot;&quot;
+        self._where.append(cond)  # 이어 붙이지 않고 모아 둔다 — 렌더링은 Query가 한 번에
+        return self
+
+    def group_by(self, col: str) -&gt; Self:
+        &quot;&quot;&quot;묶을 열을 더한다.&quot;&quot;&quot;
+        self._group_by.append(col)
+        return self
+
+    def having(self, cond: str) -&gt; Self:
+        &quot;&quot;&quot;집계 조건을 더한다. group_by()보다 먼저 불러도 된다 — 순서는 자유롭다.&quot;&quot;&quot;
+        self._having.append(cond)
+        return self
+
+    def build(self) -&gt; Query:
+        &quot;&quot;&quot;완성 시점에 교차 검증한다. 조립 중에는 관대하게, 완성 시에는 엄격하게.&quot;&quot;&quot;
+        # 각 단계에서 검사하면 having()을 먼저 부르는 정당한 순서를 막게 된다.
+        if self._having and not self._group_by:
+            raise ValueError(&quot;HAVING을 쓰려면 GROUP BY도 있어야 한다(팀 규칙)&quot;)
+        # 리스트를 튜플로 복사해 넘긴다. 빌더를 계속 써도 완성품은 영향받지 않는다.
+        return Query(tuple(self._where), tuple(self._group_by), tuple(self._having))
+
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;[1] 호출부가 그 자체로 쿼리를 설명한다&quot;)
+    q = QueryBuilder().where(&quot;order_date &gt;= &#x27;2026-01-01&#x27;&quot;).where(&quot;tier = &#x27;VIP&#x27;&quot;).build()
+    print(&quot;  &quot;, q.to_sql())
+
+    print(&quot;[2] 화면 토글에 따라 단계를 붙이거나 건너뛴다 (기간 없이 지역만)&quot;)
+    # 대시보드 화면에서 사용자가 고른 값. None이면 그 필터는 건너뛴다.
+    toggles = {&quot;start&quot;: None, &quot;region&quot;: &quot;서울&quot;}
+    b = QueryBuilder()
+    if toggles[&quot;start&quot;]:
+        b.where(f&quot;order_date &gt;= &#x27;{toggles[&#x27;start&#x27;]}&#x27;&quot;)
+    if toggles[&quot;region&quot;]:
+        b.where(f&quot;region = &#x27;{toggles[&#x27;region&#x27;]}&#x27;&quot;)
+    print(&quot;  &quot;, b.build().to_sql())
+
+    print(&quot;[3] GROUP BY 없는 HAVING은 build()가 막는다 — 틀린 Query는 아예 존재하지 않는다&quot;)
+    try:
+        QueryBuilder().having(&quot;SUM(amount) &gt; 100&quot;).build()
+    except ValueError as e:
+        print(f&quot;  ValueError: {e}&quot;)
+
+    print(&quot;[4] 완성품은 불변: 빌더를 더 써도 앞서 만든 Query는 그대로다&quot;)
+    first = b.build()  # build()는 리스트를 튜플로 복사해 넘겼다
+    b.where(&quot;tier = &#x27;VIP&#x27;&quot;)
+    print(&quot;  &quot;, first.to_sql())</code></pre></figure>
+  <div class="callout"><strong>데모 [2]와 [4]를 한 줄씩 풀면</strong>
+    <ol>
+      <li>데모 [2]: <code>toggles</code>는 화면에서 사용자가 고른 값이다. 기간(<code>start</code>)은 고르지 않았으니 <code>None</code>이다. <code>b = QueryBuilder()</code>를 만들면 세 리스트가 모두 빈 상태로 시작한다.</li>
+      <li><code>if toggles["start"]:</code>는 <code>None</code>이 거짓이라 건너뛴다. <code>region</code>은 <code>"서울"</code>이라서 <code>b.where("region = '서울'")</code>가 불린다.</li>
+      <li>이 호출은 <code>self</code>를 돌려주지만, 그 값을 받지 않고 버려도 괜찮다. 조건은 이미 <code>b</code> 안의 리스트에 들어갔기 때문이다. 점으로 이어 쓰는 것은 편하라고 있는 기능일 뿐, 꼭 그렇게 써야 하는 것은 아니다.</li>
+      <li><code>b.build().to_sql()</code>의 결과에는 <code>WHERE region = '서울'</code>만 나온다. 순진한 코드처럼 <code>WHERE AND</code>가 되지 않는다. 조건을 리스트에 모아 두었다가 마지막에 한 번에 붙이기 때문이다.</li>
+      <li>데모 [4]는 [2]에서 쓰던 <code>b</code>를 이어 쓴다. <code>first = b.build()</code>는 그 시점의 조건(지역 하나)을 튜플로 <em>복사해서</em> <code>first</code> 안에 넣는다.</li>
+      <li><code>b.where("tier = 'VIP'")</code>는 <code>b</code>의 리스트에만 VIP 조건을 더한다. <code>first</code>가 가진 튜플은 따로 복사해 둔 것이라 그대로다. 그래서 <code>first.to_sql()</code>에는 VIP가 없다. <code>b.build()</code>를 다시 부르면 그때는 VIP가 든 새 <code>Query</code>가 나온다.</li>
+    </ol>
+  </div>
+  <ul>
+    <li>데모 [1]의 호출부는 읽기만 해도 어떤 쿼리인지 알 수 있다. 단계마다 <code>where</code>, <code>group_by</code> 같은 이름이 붙어 있어서 None이 줄지어 늘어설 일이 없다.</li>
+    <li>데모 [2]에서 <code>WHERE AND</code>가 사라진 것은, 조건을 리스트에 모았다가 <code>" AND ".join()</code>으로 한 번에 붙이기 때문이다. "지금이 첫 조건인가"를 따질 필요가 없어졌다.</li>
+    <li>데모 [3]: <mark class="ans">조립 순서는 자유롭지만 완성 조건은 엄격하다</mark>. <code>build()</code>의 검사를 통과하지 못하면 <code>Query</code>는 아예 만들어지지 않는다. 조립하는 동안에는 너그럽게 받아 주고, 완성할 때 엄격하게 본다. "조립 중에는 관대하게, 완성 시에는 엄격하게". 이것이 빌더의 약속이다.</li>
+    <li>데모 [4]: <code>Query</code>는 <code>frozen=True</code>이고 필드가 튜플이다. 그래서 빌더를 계속 고쳐도 이미 만든 완성품은 바뀌지 않는다.</li>
+  </ul>
+  <h3>4.2 GoF 빌더: 같은 절차, 다른 표현</h3>
+  <p class="lead-in">이제 남은 문제, 곧 SQL과 요약이 절차를 따로 들고 있다가 어긋난 문제를 원래의 빌더로 푼다. 절차는 <code>QueryDirector</code>의 <code>construct()</code> 메서드 한 곳에만 둔다. <mark class="ans"><code>QueryDirector.construct()</code>가 절차의 유일한 주인</mark>이다. 두 렌더러는 절차를 모른다. 불려 온 단계를 자기 모양으로 적기만 한다. <code>ABC</code>·<code>@abstractmethod</code>는 2장과 같다. <code>QueryRenderer</code>는 "이 두 단계를 구현하라"는 약속만 적은 클래스다.</p>
+  <figure class="code"><figcaption>GoF 빌더 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;03 빌더 — GoF 빌더 코드: 같은 조립 절차로 SQL과 요약을 만든다.
+
+상황: 순진한 코드는 to_sql()과 to_summary()가 조립 절차를 각자 들고 있다가
+요약에서 조건 하나를 빠뜨렸다. 여기서는 절차를 QueryDirector 한 곳에 두고,
+각 단계를 &#x27;어떻게 표현할지&#x27;만 렌더러(구체 빌더)가 정한다.
+[Director] QueryDirector / [Builder] QueryRenderer / [Concrete Builder] SqlRenderer, SummaryRenderer
+&quot;&quot;&quot;
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Query:
+    &quot;&quot;&quot;쿼리의 정의(패턴 코드의 완성품을 간추렸다).&quot;&quot;&quot;
+
+    where: tuple[str, ...] = ()
+    group_by: tuple[str, ...] = ()
+
+
+class QueryRenderer(ABC):
+    &quot;&quot;&quot;[Builder] 단계별 조립 인터페이스. 순서는 모른다.
+
+    result()를 여기 두지 않는 이유: SQL 문장과 요약 문자열은 공통 부모 타입이 없다.
+    클라이언트는 자기가 만든 구체 렌더러에서 결과를 직접 꺼낸다.
+    &quot;&quot;&quot;
+
+    @abstractmethod
+    def add_filters(self, conds: tuple[str, ...]) -&gt; None:
+        &quot;&quot;&quot;조건 묶음을 표현한다.&quot;&quot;&quot;
+
+    @abstractmethod
+    def add_grouping(self, cols: tuple[str, ...]) -&gt; None:
+        &quot;&quot;&quot;묶는 기준을 표현한다.&quot;&quot;&quot;
+
+
+class SqlRenderer(QueryRenderer):
+    &quot;&quot;&quot;[Concrete Builder] SQL 조각을 쌓는다.&quot;&quot;&quot;
+
+    def __init__(self) -&gt; None:
+        &quot;&quot;&quot;시작 조각.&quot;&quot;&quot;
+        self.parts = [&quot;SELECT SUM(amount) FROM orders&quot;]
+
+    def add_filters(self, conds: tuple[str, ...]) -&gt; None:
+        &quot;&quot;&quot;WHERE 절.&quot;&quot;&quot;
+        self.parts.append(&quot;WHERE &quot; + &quot; AND &quot;.join(conds))
+
+    def add_grouping(self, cols: tuple[str, ...]) -&gt; None:
+        &quot;&quot;&quot;GROUP BY 절.&quot;&quot;&quot;
+        self.parts.append(&quot;GROUP BY &quot; + &quot;, &quot;.join(cols))
+
+    def result(self) -&gt; str:
+        &quot;&quot;&quot;완성된 SQL.&quot;&quot;&quot;
+        return &quot; &quot;.join(self.parts)
+
+
+class SummaryRenderer(QueryRenderer):
+    &quot;&quot;&quot;[Concrete Builder] 한국어 요약 조각을 쌓는다.&quot;&quot;&quot;
+
+    def __init__(self) -&gt; None:
+        &quot;&quot;&quot;시작 조각.&quot;&quot;&quot;
+        self.parts = [&quot;매출 합계&quot;]
+
+    def add_filters(self, conds: tuple[str, ...]) -&gt; None:
+        &quot;&quot;&quot;조건을 종류 구분 없이 모두 적는다 — 하나만 빠뜨릴 분기가 없다.&quot;&quot;&quot;
+        self.parts.append(&quot;조건: &quot; + &quot;, &quot;.join(conds))
+
+    def add_grouping(self, cols: tuple[str, ...]) -&gt; None:
+        &quot;&quot;&quot;묶는 기준.&quot;&quot;&quot;
+        self.parts.append(f&quot;{&#x27;, &#x27;.join(cols)}별&quot;)
+
+    def result(self) -&gt; str:
+        &quot;&quot;&quot;완성된 요약.&quot;&quot;&quot;
+        return &quot; / &quot;.join(self.parts)
+
+
+class QueryDirector:
+    &quot;&quot;&quot;[Director] 조립 절차의 유일한 주인: 어떤 단계를, 어떤 순서로, 언제 건너뛸지.&quot;&quot;&quot;
+
+    def construct(self, query: Query, renderer: QueryRenderer) -&gt; None:
+        &quot;&quot;&quot;조건이 없으면 필터 단계를 건너뛴다. 이 규칙은 모든 표현에 똑같이 적용된다.&quot;&quot;&quot;
+        if query.where:
+            renderer.add_filters(query.where)
+        if query.group_by:
+            renderer.add_grouping(query.group_by)
+
+
+if __name__ == &quot;__main__&quot;:
+    q = Query(where=(&quot;order_date &gt;= &#x27;2026-01-01&#x27;&quot;, &quot;tier = &#x27;VIP&#x27;&quot;), group_by=(&quot;month&quot;,))
+    director = QueryDirector()
+    print(&quot;[1] SQL 렌더러를 건네면 SQL이 나온다&quot;)
+    sql = SqlRenderer()
+    director.construct(q, sql)
+    print(&quot;  &quot;, sql.result())
+
+    print(&quot;[2] 같은 Query, 같은 절차에 요약 렌더러를 건네면 요약이 나온다 (VIP 조건 포함)&quot;)
+    summary = SummaryRenderer()
+    director.construct(q, summary)
+    print(&quot;  &quot;, summary.result())</code></pre></figure>
+  <div class="callout"><strong>데모 [1]을 한 줄씩 풀면</strong>
+    <ol>
+      <li><code>q</code>는 조건 두 개와 묶는 열 하나(<code>month</code>)를 가진 <code>Query</code>다. <code>sql = SqlRenderer()</code>를 만들면 <code>parts</code>에는 시작 조각 <code>"SELECT SUM(amount) FROM orders"</code> 하나만 들어 있다.</li>
+      <li><code>director.construct(q, sql)</code>을 부른다. 감독은 <code>q.where</code>가 있으니 <code>sql.add_filters(...)</code>를 부른다. 이어서 <code>q.group_by</code>가 있으니 <code>sql.add_grouping(...)</code>를 부른다. 단계가 하나 불릴 때마다 <code>parts</code>에 조각이 하나씩 붙는다.</li>
+      <li><code>construct()</code> 자신은 아무것도 돌려주지 않는다. 결과는 렌더러에게서 <code>sql.result()</code>로 꺼낸다. 이때 조각들을 공백으로 이어 붙여 SQL 한 문장을 만든다.</li>
+      <li>데모 [2]는 렌더러만 <code>SummaryRenderer()</code>로 바꿔서 똑같은 <code>construct()</code>를 부른다. 같은 순서로 같은 두 단계가 불린다. 달라지는 것은 렌더러가 조각을 적는 모양(<code>조건: …</code>, <code>month별</code>)뿐이다.</li>
+    </ol>
+  </div>
+  <p>데모 [1]과 [2]는 같은 <code>Query</code>를 같은 <code>construct()</code>에 넣었다. 다른 것은 건네준 렌더러뿐이다. 그러면 요약에서 등급 조건이 왜 더는 빠지지 않을까? 렌더러가 꼼꼼해서가 아니다. 순진한 코드의 <code>to_summary()</code>는 "지역이면 이렇게, 등급이면 저렇게" 조건을 종류별로 따로 처리하다가 등급 하나를 빠뜨렸다. <code>SummaryRenderer</code>는 받은 조건을 종류 구분 없이 모두 적는다. 곧 <mark class="ans">조건을 종류별로 다루는 분기 자체가 없어졌기 때문이다</mark>. 새 표현(예: 영어 요약)을 더할 때도 렌더러만 하나 더 만들면 되고, 절차는 다시 쓰지 않는다.</p>
+  <div class="callout"><strong>왜 이렇게 나눌까? 더 단순한 방법이면 안 될까?</strong>
+    <ol>
+      <li><em>왜 <code>where()</code>를 부를 때마다 검사하지 않고 <code>build()</code>에서 한꺼번에 검사할까?</em> <code>having()</code>을 <code>group_by()</code>보다 먼저 부르는 것도 올바른 순서다. 나중에 <code>group_by()</code>를 부르면 결국 규칙을 지키게 된다. 그런데 <code>having()</code>을 부르는 순간 "GROUP BY가 아직 없다"며 막으면 이 올바른 순서까지 거부하게 된다. 곧 <mark class="ans">단계마다 검사하면 그 순서를 막아 버린다</mark>. 그래서 조립 중에는 너그럽게, 완성할 때 엄격하게 본다.</li>
+      <li><em>왜 <code>Query</code>와 <code>QueryBuilder</code>를 둘로 나눌까?</em> 한 클래스가 "조건을 더하는 일"과 "완성된 쿼리" 노릇을 함께 한다고 해 보자. 그러면 반쯤 만든 객체가 검사도 안 받은 채 어디로든 넘어갈 수 있다. 둘로 나누면 <code>Query</code>를 받은 쪽은 언제나 완성되고 검사를 통과한 것만 받는다.</li>
+      <li>더 단순한 길은 <code>이름=값</code>으로 생성자를 한 번에 부르는 것이다. 값이 한자리에서 다 정해진다면 그것으로 충분하다. 그 이야기가 5절이다.</li>
+    </ol>
+  </div>
+</section>
+
+<section id="pythonic">
+  <h2>5. 파이썬다운 변형<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;파이썬에는 있고 Java에는 없어서 빌더가 덜 필요해지는 기능은 무엇일까?&quot;, &quot;dataclasses.replace로 일부만 바꾼 새 객체를 만들 때, 검증(__post_init__)은 다시 돌까?&quot;, &quot;그래도 손으로 빌더를 만들어야 하는 경계는 언제일까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+  <p>유창한 빌더는 Java 언어에서 특히 널리 퍼졌다. 가장 큰 이유는 Java에 <mark class="ans">이름 있는 인자와 기본값</mark>이 없었기 때문이다. Java에서는 <code>Query(tier="VIP")</code>처럼 이름을 붙여 부를 수도, 안 준 인자에 기본값을 채울 수도 없었다. 그래서 이름 붙은 메서드를 하나씩 부르는 빌더가 그 빈자리를 메웠다. 파이썬에는 두 기능이 다 있다.</p>
+  <div class="callout"><strong>4절(패턴 적용)과 5절(파이썬다운 변형)은 무엇이 다를까</strong> 목적은 같다. 완성되고 검사를 통과한, 바꿀 수 없는 <code>Query</code>를 얻는 것이다. 다른 것은 방법이다. 4절은 조립하는 동안의 상태를 담을 <strong>별도 객체</strong>(<code>QueryBuilder</code>)를 두고, <code>build()</code>에서 검사한다. 5절은 빌더 없이 <strong>생성자를 한 번</strong> 부르고, 그 직후 <code>__post_init__</code>에서 검사한다. 그래서 값이 한자리에서 다 정해질 때는 5절이 간단하다. 조각이 반복문·조건문 속에서 조금씩 쌓일 때는 쌓아 둘 자리가 필요하므로 4절의 빌더가 낫다.</div>
+  <p class="lead-in">아래 코드는 빌더 없이 같은 <code>Query</code>를 만든다. 낯선 것을 먼저 풀어 둔다.</p>
+  <ul>
+    <li><code><dfn class="term" id="term-kw-only-true" data-term="kw-only-true" title="`@dataclass(kw_only=True)`(3.10+)로 생성자를 키워드 전용으로 만들어 위치 인자 호출을 막는 옵션.">kw_only</dfn>=True</code>: 데이터클래스의 생성자가 인자를 <code>이름=값</code> 꼴로만 받게 하는 옵션이다. 이렇게 이름으로만 넘길 수 있는 인자를 <dfn class="term" id="term-keyword-only-argument" data-term="keyword-only-argument" title="매개변수 목록의 * 뒤에 두어 반드시 이름=값으로만 넘길 수 있게 한 인자.">키워드 전용 인자</dfn>라 한다. 위치로 넘기면 오류가 난다.</li>
+    <li><code>__post_init__</code>: 2장에서 본 것처럼, 자동 생성자가 필드를 채운 직후 불리는 메서드다. 여기서 4절 <code>build()</code>가 하던 검사를 대신한다.</li>
+    <li><code><dfn class="term" id="term-dataclasses-replace" data-term="dataclasses-replace" title="기존 데이터클래스 인스턴스에서 일부 필드만 바꾼 새 인스턴스를 만드는 함수; 내부적으로 `__init__`을 다시 불러 `__post_init__` 검증도 다시 돈다.">dataclasses.replace</dfn></code>: 이미 있는 객체에서 일부 필드만 바꾼 <em>새</em> 객체를 만드는 함수다. 원래 객체는 그대로 둔다.</li>
+    <li>데모 [2]의 <code><dfn class="term" id="term-type-ignore-comment" data-term="type-ignore-comment" title="그 줄에 대해 정적 타입 검사기의 경고를 끄는 주석 지시문(대괄호 안에 무시할 오류 코드를 적을 수 있다)."># type: ignore</dfn>[misc]</code>: 코드를 실행하지 않고 타입을 검사하는 프로그램(정적 타입 검사기)에게 "이 줄은 일부러 틀리게 썼으니 경고하지 마"라고 알리는 주석이다.</li>
+  </ul>
+  <p class="lead-in">데모 [3]에서 일부만 바꾼 새 쿼리를 만들 때 검사가 다시 도는지 보자.</p>
+  <figure class="code"><figcaption>파이썬다운 변형</figcaption><pre><code class="language-python">&quot;&quot;&quot;03 빌더 — 파이썬다운 변형: 빌더 없이 키워드 전용 dataclass로.
+
+상황: 유창한 빌더가 Java에서 필요했던 큰 이유는 이름 있는 인자와 기본값이 없어서였다.
+파이썬에는 둘 다 있다. kw_only, frozen, __post_init__, dataclasses.replace로
+패턴 코드의 Query를 빌더 없이 만든다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+
+@dataclass(frozen=True, kw_only=True)
+class Query:
+    &quot;&quot;&quot;완성된 쿼리. kw_only=True라 위치 인자로는 만들 수 없다 — None 행렬이 불가능하다.&quot;&quot;&quot;
+
+    # 튜플을 쓰는 이유: frozen은 필드 재대입만 막는다. 리스트라면 안쪽을 바꿀 수 있다.
+    where: tuple[str, ...] = ()
+    group_by: tuple[str, ...] = ()
+    having: tuple[str, ...] = ()
+
+    def __post_init__(self) -&gt; None:
+        &quot;&quot;&quot;빌더의 build()가 하던 교차 검증을 생성 직후에 한다.&quot;&quot;&quot;
+        # 생성자·replace() 어느 길로 만들어도 이 검사를 지나므로, 틀린 Query는 존재할 수 없다.
+        if self.having and not self.group_by:
+            raise ValueError(&quot;HAVING을 쓰려면 GROUP BY도 있어야 한다(팀 규칙)&quot;)
+
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;[1] 이름으로 부르니 무엇이 무엇인지 보인다&quot;)
+    q = Query(where=(&quot;tier = &#x27;VIP&#x27;&quot;,), group_by=(&quot;month&quot;,))
+    print(&quot;  &quot;, q)
+
+    print(&quot;[2] 위치 인자 호출은 막힌다&quot;)
+    try:
+        Query((&quot;tier = &#x27;VIP&#x27;&quot;,))  # type: ignore[misc]
+    except TypeError as e:
+        print(f&quot;  TypeError: {e}&quot;)
+
+    print(&quot;[3] replace()로 하나만 바꾼 쿼리를 파생해도 검증은 다시 돈다&quot;)
+    # replace()는 생성자를 다시 부른다. 그래서 파생된 쿼리도 같은 검사를 거친다.
+    print(&quot;  &quot;, replace(q, having=(&quot;SUM(amount) &gt; 100&quot;,)))
+    try:
+        replace(q, group_by=(), having=(&quot;SUM(amount) &gt; 100&quot;,))
+    except ValueError as e:
+        print(f&quot;  ValueError: {e}&quot;)</code></pre></figure>
+  <p>데모 [2]처럼 위치 인자로 부르는 것 자체가 막힌다. 그러니 점층적 생성자 문제, 곧 None이 줄지어 늘어서는 문제는 생길 수가 없다. 데모 [3]의 <code>replace()</code>는 속에서 생성자를 다시 부른다. 그래서 <mark class="ans"><code>__post_init__</code> 검증도 다시 돈다</mark>. 일부만 바꾼 새 쿼리도 똑같이 검사를 받는다는 뜻이다. 바꿀 수 없는 객체에서 조금 다른 객체를 만들어 내는 데는 빌더가 필요 없다.</p>
+  <p>이 <code>Query</code>처럼, 담긴 값만으로 정체가 정해지는 작고 바꿀 수 없는 객체를 <dfn class="term" id="term-value-object" data-term="value-object" title="정체성 없이 담긴 값으로만 의미가 정해지는, 대개 불변인 작은 객체(예: FeeInput, Tick).">값 객체</dfn>라 한다. 같은 값을 담았으면 같은 것으로 본다. 숫자 3이 어디에 있든 3인 것과 같다.</p>
+  <p>그러면 빌더가 꼭 필요한 경계는 어디일까? 패턴 코드의 데모 [2] 같은 조립이다. 화면에서 사용자가 무엇을 골랐느냐에 따라, <mark class="ans">조각이 조건문과 반복문 속에서 하나씩 정해지면</mark> 생성자를 한 번에 부를 수가 없다. 생성자를 부르기 전에 조각을 임시 리스트에 먼저 모아야 한다. 그런데 그 임시 리스트가 바로 손으로 만든 빌더다. 이런 조립이 여러 곳에서 되풀이된다면 <code>QueryBuilder</code>로 묶어 두는 편이 낫다.</p>
+</section>
+
+<section id="tradeoffs">
+  <h2>6. 트레이드오프와 관련 패턴<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;빌더로 얻는 것을 두 가지만 말해 보자.&quot;, &quot;&#x27;선택 인자가 많다&#x27;는 것만으로는 왜 빌더를 쓸 이유가 되지 않을까?&quot;, &quot;추상 팩토리(2장), 템플릿 메서드(14장)와 무엇이 다른지 한 문장씩 말해 보자.&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+  <p><strong>얻는 것.</strong></p>
+  <ul>
+    <li>선택 사항이 많은 객체를 만드는 코드가 읽기 쉬워진다. 그리고 <mark class="ans">완성품은 검증된 불변 상태로만 존재한다</mark>. 덜 만들어졌거나 규칙을 어긴 완성품은 생기지 않는다.</li>
+    <li>조건에 따라 단계를 붙였다 뺐다 하는 조립을 자연스럽게 쓸 수 있다.</li>
+    <li>GoF 빌더에서는 <mark class="ans">절차가 한 곳에 있어 표현이 늘어도 어긋나지 않는다</mark>.</li>
+  </ul>
+  <div class="callout warn">
+    <span class="label">이 패턴을 쓰지 말아야 할 때</span>
+    <ul>
+      <li><strong>키워드 인자로 끝나는 경우.</strong> 선택 인자가 많다는 것만으로는 빌더를 쓸 이유가 되지 않는다. 파이썬에서는 <code>이름=값</code>으로 부르면 되기 때문이다. 오히려 <mark class="ans">빌더를 쓰면 같은 필드 목록을 두 곳에서 관리하게 된다</mark>. <code>Query</code>에 필드를 하나 더하면 <code>QueryBuilder</code>에도 메서드를 하나 더해야 한다.</li>
+      <li><strong>결과의 모양이 하나뿐인데 Director를 둘 때.</strong> SQL만 낸다면 <code>to_sql()</code> 하나로 충분하다. 두 번째 모양이 실제로 필요해질 때 나눠도 늦지 않다.</li>
+      <li><strong>가능한 조합이 몇 개로 정해져 있을 때.</strong> 이름 붙은 팩토리 함수 몇 개(예: <code>daily_sales(start, end)</code>)가 더 분명하다.</li>
+    </ul>
+  </div>
+  <p><strong>헷갈리는 패턴과의 차이.</strong></p>
+  <ul>
+    <li><strong>추상 팩토리(2장)</strong>: 함께 쓰는 <em>여러</em> 객체를 바로 만들어 돌려준다. <mark class="ans">빌더는 <em>하나</em>의 복잡한 객체를 단계적으로 조립해 마지막에 돌려준다</mark>.</li>
+    <li><strong>템플릿 메서드(14장)</strong>: 템플릿 메서드도 순서가 정해진 절차를 가진다. Director의 <code>construct()</code>도 그렇다. 차이는 바뀌는 부분을 어떻게 받느냐다. <mark class="ans">바뀌는 부분을 상속으로 받는가(템플릿 메서드), 건네받은 객체로 받는가(빌더)</mark>. 템플릿 메서드는 하위 클래스가 단계를 오버라이드하고, 빌더는 Director가 인자로 받은 렌더러에게 단계를 맡긴다.</li>
+  </ul>
+</section>
+
+<section id="exercises">
+  <h2>7. 연습문제</h2>
+
+  <div class="exercise" id="ex1">
+    <h3><span class="ex-tag">개념</span> 문제 1. dataclass면 충분한가</h3>
+    <p><code>@dataclass</code> 하나로 충분한 경우와 빌더가 필요한 경우가 있다. 둘을 가르는 기준 세 가지를 들어라. 그리고 기준마다 예를 하나씩 들어라. 단, 이 장의 쿼리 이야기가 아닌 다른 예여야 한다.</p>
+    <details class="solution">
+      <summary>해설 보기</summary>
+      <p><strong>기준 1. 조각이 여러 곳에서, 조건에 따라, 조금씩 쌓이는가?</strong> 값이 한자리에서 다 정해진다면 <code>이름=값</code>으로 생성자를 부르면 된다. 그런데 반복문을 돌거나 여러 함수를 거치면서 조각이 하나씩 쌓인다면, 그동안의 덜 된 상태를 담아 둘 곳이 필요하다. 그 일을 빌더가 맡는다. 예: 이메일 메시지. 받는 사람과 첨부 파일을 여러 플러그인이 하나씩 더한다면, <code>MessageBuilder.add_recipient()</code>, <code>attach()</code>처럼 빌더에 하나씩 넣는 것이 자연스럽다.</p>
+      <p><strong>기준 2. 검사가 필드 하나가 아니라 결과 전체를 보아야 하고, 넣는 순서는 자유로워야 하는가?</strong> 여러 필드를 함께 보는 검사(교차 검증)만이라면 <code>__post_init__</code>으로도 된다. 빌더가 필요해지는 것은 이것이 기준 1과 겹칠 때다. 즉 "조립하는 중에는 덜 되어 있어도 괜찮고, 마지막에만 올바르면 되는" 경우다. 예: 시험 문제지 만들기. 문항은 아무 순서로나 넣는다. 하지만 다 만들었을 때 총점이 100점이고, 단원별 비율도 맞아야 한다.</p>
+      <p><strong>기준 3. 같은 조립 절차로 여러 모양의 결과를 내야 하는가?</strong> 이것은 GoF 빌더만 하는 일이고, dataclass와는 상관이 없다. 예: 문서 하나의 구조를 HTML로도, Markdown으로도, PDF로도 내보내기.</p>
+      <p>흔한 오답 두 가지. 하나는 "필드가 많으면 빌더"다. 파이썬에서 필드 수는 기준이 아니다. 필드가 20개여도 한 번에 정해지고 바꿀 필요가 없다면 <code>dataclass(kw_only=True, frozen=True)</code>가 낫다. 다른 하나는 "검사가 필요하면 빌더"다. 만들 때 검사하는 일은 <code>__post_init__</code>이 이미 해 준다.</p>
+    </details>
+  </div>
+
+  <div class="exercise" id="ex2">
+    <h3><span class="ex-tag">리팩터링</span> 문제 2. HTTP 요청 빌더</h3>
+    <p>BI 팀은 바깥 광고 회사의 서버에서 데이터를 받아 오는 스크립트를 쓴다. 이 스크립트는 광고 회사가 내놓은 API에 요청을 보낼 때 아래처럼 <code>Request</code> 객체를 만든다. 이것을 유창한 빌더로 바꾸라. 지켜야 할 조건은 둘이다. 첫째, 요청 방식이 <code>GET</code>(또는 <code>HEAD</code>)인데 본문(<code>body</code>)이 있으면 <code>build()</code>에서 예외를 내야 한다. GET은 "보여 달라"는 요청이라 본문을 싣지 않는 것이 원칙이다. 둘째, 완성된 요청 객체는 만든 뒤에 바꿀 수 없어야(불변이어야) 한다.</p>
+    <p>코드 주석에 나오는 "일부 <dfn class="term" id="term-http-proxy" data-term="http-proxy" title="클라이언트와 서버 사이에서 HTTP 요청을 중계하는 네트워크 서버(9장의 프록시 패턴과는 다른 뜻).">프록시</dfn>"는 우리 컴퓨터와 상대 서버 사이에서 요청을 대신 전해 주는 중간 서버다. 9장에서 배울 프록시 패턴과는 다른 뜻이다.</p>
+    <pre><code class="language-python">from dataclasses import dataclass
+
+@dataclass
+class Request:
+    """가변 dataclass — 만든 뒤에도 누구나 필드를 바꿀 수 있다."""
+    method: str
+    url: str
+    headers: dict | None = None
+    params: dict | None = None
+    body: bytes | None = None
+    timeout: float | None = None
+    retries: int | None = None
+    auth: str | None = None
+
+# 문제 1: 위치 인자 None 행렬 — 무엇이 timeout이고 무엇이 retries인가?
+r1 = Request("GET", "https://ads.example.com/v2/reports", None, None, None, 10, 3, "tok-123")
+
+# 문제 2: 실제로 났던 사고 — GET 본문은 일부 프록시가 버린다.
+#   필터가 적용되지 않은 전체 데이터가 내려왔다.
+r2 = Request("GET", "https://ads.example.com/v2/reports",
+             body=b'{"from": "2026-09-01"}', auth="tok-123")
+
+# 문제 3: 타임아웃 없는 재시도 — '영원히 기다리기'를 5번
+r3 = Request("POST", "https://ads.example.com/v2/jobs", body=b"{}", retries=5)</code></pre>
+    <details class="solution">
+      <summary>해설 보기</summary>
+      <p><strong>무엇을 생성자로, 무엇을 단계로.</strong> 꼭 있어야 하는 값(요청 방식, URL)만 빌더의 생성자로 받는다. 나머지는 이름 붙은 단계로 하나씩 넣는다. 그러면 None이 줄지어 늘어서는 문제가 사라진다. 빌더에는 덤도 있다. <code>auth</code>에 문자열을 그냥 넣는 대신 <code><dfn class="term" id="term-bearer-token" data-term="bearer-token" title="가진 사람(bearer)에게 권한을 주는 접근 토큰으로, HTTP `Authorization: Bearer &lt;토큰&gt;` 헤더로 보낸다.">bearer</dfn>(token)</code>처럼 이 분야에서 쓰는 말 그대로 단계 이름을 지을 수 있다. Bearer 토큰은 "이것을 가진 사람에게 권한을 준다"는 출입증 같은 문자열로, <code>Authorization: Bearer &lt;토큰&gt;</code>이라는 헤더에 실어 보낸다.</p>
+      <p><strong>검사는 왜 <code>build()</code>에서.</strong> "GET에는 본문 금지"와 "재시도하려면 타임아웃 필수"는 둘 다 필드 두 개 이상을 함께 봐야 하는 규칙이다. 그래서 <code>build()</code>에서 검사한다. 재시도 규칙이 좋은 예다. <code>.retries(3).timeout(10)</code>처럼 재시도를 먼저 정하고 타임아웃을 나중에 정하는 것도 올바른 순서다. 그런데 <code>retries()</code>를 부르는 순간 "타임아웃이 아직 없다"며 막아 버리면, 이 올바른 순서까지 거부하게 된다. 본문에서 <code>having()</code>을 먼저 불러도 되게 한 것과 같은 까닭이다.</p>
+      <p>GET 본문 검사는 사정이 조금 다르다. 이 해설 코드에서는 요청 방식이 생성자에서 이미 정해지므로, <code>body()</code> 단계에서 검사해도 결과는 같다. 그래도 <code>build()</code>에 둔 까닭은 여러 필드에 걸친 규칙을 한곳에 모아, "완성되려면 무엇을 지켜야 하나"를 한눈에 읽히게 하려는 것이다.</p>
+      <p><strong>불변 만들기.</strong> <code>frozen=True</code>만으로는 모자란다. <code>frozen</code>은 필드에 다른 값을 넣는 것만 막는다. <code>headers</code>가 <code>dict</code>라면 <code>req.headers["Authorization"] = ...</code>처럼 dict의 <em>안쪽</em>은 여전히 바꿀 수 있다. 그래서 해설은 <code><dfn class="term" id="term-types-mappingproxytype" data-term="types-mappingproxytype" title="딕셔너리를 감싸 읽기 전용으로 보여 주는 뷰; 원본이 바뀌면 그대로 비춰 보이므로 복사본을 감싸야 불변이 된다.">MappingProxyType</dfn></code>으로 dict를 감쌌다. 이것은 dict를 읽기만 할 수 있게 보여 주는 창문 같은 것이다. 다만 창문이라서, 뒤에 있는 원본 dict가 바뀌면 그 변화가 그대로 비친다. 그래서 빌더의 dict를 그대로 감싸지 않고 <em>복사한 것</em>을 감싼다. 그래야 빌더를 계속 고쳐 써도 이미 만든 완성품은 그대로다. 코드 설명 문장에 나오는 <dfn class="term" id="term-query-string" data-term="query-string" title="URL의 `?` 뒤에 `이름=값&amp;…`으로 붙는 요청 매개변수.">쿼리 문자열</dfn>은 URL의 <code>?</code> 뒤에 <code>이름=값&amp;…</code> 꼴로 붙는 요청 값들이다.</p>
+      <p><strong>흔한 오답 1.</strong> 원래의 바꿀 수 있는 <code>Request</code>를 그대로 두고 빌더만 위에 얹는 것이다. <code>build()</code>의 검사를 통과한 뒤에 누군가 <code>r.body = ...</code>를 하면 검사가 아무 소용이 없어진다. 빌더의 검사는 완성품을 바꿀 수 없을 때에만 끝까지 지켜진다.</p>
+      <p><strong>흔한 오답 2.</strong> 단계마다 <code>self</code>가 아니라 새 빌더를 돌려주게 만들어 놓고, 부르는 곳 일부에서만 그 반환값을 받는 것이다. 반환값을 버린 호출에서 넣은 단계는 소리 없이 사라진다.</p>
+      <figure class="code"><figcaption>연습문제 2 해설 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;연습문제 2 해설: 매개변수 8개짜리 Request 생성자를 유창한 빌더로, GET 본문은 build()에서 거부.
+
+상황: BI 팀의 데이터 수집 스크립트는 외부 광고 플랫폼 API를 부를 때
+`Request(method, url, headers=None, params=None, body=None, timeout=None, retries=None, auth=None)`를
+썼다(문제 본문 코드). 호출부마다 None이 늘어섰고, 누군가 GET 요청에 본문을 실어 보내
+일부 프록시가 본문을 버리는 바람에 필터가 적용되지 않은 전체 데이터가 내려온 사고가 있었다.
+
+해설의 설계 결정:
+- Request는 frozen dataclass(완성품), RequestBuilder는 가변(조립 중 상태).
+- header()·param()은 &#x27;하나씩 누적&#x27;하는 단계로 만든다 — dict를 통째로 받는 것보다 조건부 조립에 유리.
+- GET+본문 금지, 재시도에는 타임아웃 필수 같은 교차 제약은 build()에서 한 번에 검사한다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+from dataclasses import dataclass
+from enum import StrEnum
+from types import MappingProxyType
+from typing import Mapping, Self
+
+
+class Method(StrEnum):
+    &quot;&quot;&quot;HTTP 메서드. build()가 &#x27;본문을 둘 수 없는 메서드&#x27;를 문자열 비교가 아니라 멤버로 판별한다.&quot;&quot;&quot;
+
+    # 관례상 본문이 없는 메서드. 필터는 본문이 아니라 param()으로 보낸다(build()가 본문이 있으면 거부한다).
+    GET = &quot;GET&quot;
+    HEAD = &quot;HEAD&quot;
+    # 본문을 보내는 메서드. 목록에 없는 이름은 RequestBuilder 생성 때 ValueError가 된다.
+    POST = &quot;POST&quot;
+    PUT = &quot;PUT&quot;
+    PATCH = &quot;PATCH&quot;
+    DELETE = &quot;DELETE&quot;
+
+
+@dataclass(frozen=True)
+class Request:
+    &quot;&quot;&quot;[Product] 완성된 HTTP 요청 정의. 매핑 필드는 읽기 전용 뷰로 감싸 불변을 끝까지 지킨다.&quot;&quot;&quot;
+
+    method: Method
+    url: str
+    headers: Mapping[str, str]
+    params: Mapping[str, str]
+    body: bytes | None
+    timeout: float
+    retries: int
+
+
+class RequestBuilder:
+    &quot;&quot;&quot;[Builder] Request를 단계적으로 조립한다.&quot;&quot;&quot;
+
+    def __init__(self, method: Method | str, url: str) -&gt; None:
+        &quot;&quot;&quot;필수 두 가지만 생성자로. 나머지는 이름 붙은 단계와 합리적 기본값.&quot;&quot;&quot;
+        self._method, self._url = Method(method.upper()), url
+        # 대문자로 정규화한 뒤 Method로 바꾼다. &quot;get&quot; 입력도 받고, 목록에 없는 메서드는 생성 즉시 ValueError다.
+        # 아래 필드들은 조립 중 상태다. None은 &#x27;아직 지정하지 않음&#x27;을 뜻하며 build()에서 기본값으로 바뀐다.
+        self._headers: dict[str, str] = {}
+        self._params: dict[str, str] = {}
+        self._body: bytes | None = None
+        self._timeout: float | None = None
+        self._retries = 0
+
+    def header(self, name: str, value: str) -&gt; Self:
+        &quot;&quot;&quot;헤더 하나를 더한다.&quot;&quot;&quot;
+        self._headers[name] = value
+        return self
+
+    def bearer(self, token: str) -&gt; Self:
+        &quot;&quot;&quot;auth 인자 대신 의도가 드러나는 편의 단계. 빌더는 &#x27;도메인 어휘&#x27;를 더하기 좋은 자리다.&quot;&quot;&quot;
+        return self.header(&quot;Authorization&quot;, f&quot;Bearer {token}&quot;)
+
+    def param(self, name: str, value: str) -&gt; Self:
+        &quot;&quot;&quot;쿼리 문자열 매개변수 하나를 더한다.&quot;&quot;&quot;
+        self._params[name] = value
+        return self
+
+    def body(self, data: bytes) -&gt; Self:
+        &quot;&quot;&quot;본문을 정한다. GET 여부는 여기서 검사하지 않는다(build()의 몫).&quot;&quot;&quot;
+        self._body = data
+        return self
+
+    def timeout(self, seconds: float) -&gt; Self:
+        &quot;&quot;&quot;타임아웃.&quot;&quot;&quot;
+        self._timeout = seconds
+        return self
+
+    def retries(self, n: int) -&gt; Self:
+        &quot;&quot;&quot;재시도 횟수.&quot;&quot;&quot;
+        self._retries = n
+        return self
+
+    def build(self) -&gt; Request:
+        &quot;&quot;&quot;교차 검증 후 불변 Request를 만든다.&quot;&quot;&quot;
+        if self._method in (Method.GET, Method.HEAD) and self._body is not None:
+            raise ValueError(f&quot;{self._method} 요청에는 본문을 둘 수 없다 — 필터는 param()으로&quot;)
+        if self._retries and self._timeout is None:
+            # 타임아웃 없는 재시도는 &#x27;영원히 기다리기 × n&#x27;이 된다.
+            raise ValueError(&quot;재시도를 쓰려면 timeout()을 지정해야 한다&quot;)
+        # dict(...)로 복사한 뒤 읽기 전용 뷰로 감싼다. 복사하지 않으면 빌더를 재사용해 헤더를 더할 때
+        # 이미 만든 Request의 헤더까지 바뀐다 — 뷰는 원본의 변경을 그대로 비춰 주기 때문이다.
+        # timeout 기본값 30초는 &#x27;지정 안 함&#x27;이 &#x27;무한 대기&#x27;가 되지 않게 하려는 안전장치다.
+        return Request(self._method, self._url, MappingProxyType(dict(self._headers)),
+                       MappingProxyType(dict(self._params)), self._body,
+                       self._timeout if self._timeout is not None else 30.0, self._retries)
+
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;[1] 광고 성과 조회 — 필터는 쿼리 매개변수로&quot;)
+    # 소문자 &quot;get&quot;도 받아 준다 — 정규화는 빌더의 일이다. 단계 순서는 자유롭다.
+    req = (RequestBuilder(&quot;get&quot;, &quot;https://ads.example.com/v2/reports&quot;)
+           .bearer(&quot;tok-123&quot;).param(&quot;from&quot;, &quot;2026-09-01&quot;).param(&quot;to&quot;, &quot;2026-09-30&quot;)
+           .timeout(10).retries(3).build())
+    print(f&quot;  {req.method} {req.url} params={dict(req.params)} retries={req.retries}&quot;)
+
+    print(&quot;\n[2] 사고를 낸 조합: GET + 본문&quot;)
+    try:
+        # body() 단계 자체는 통과한다. 거부는 교차 검증 시점인 build()에서 일어난다.
+        RequestBuilder(&quot;GET&quot;, &quot;https://ads.example.com/v2/reports&quot;).body(b&#x27;{&quot;from&quot;: &quot;2026-09-01&quot;}&#x27;).build()
+    except ValueError as e:
+        print(f&quot;  ValueError: {e}&quot;)
+
+    print(&quot;\n[3] 타임아웃 없는 재시도&quot;)
+    try:
+        RequestBuilder(&quot;POST&quot;, &quot;https://ads.example.com/v2/jobs&quot;).body(b&quot;{}&quot;).retries(5).build()
+    except ValueError as e:
+        print(f&quot;  ValueError: {e}&quot;)
+
+    print(&quot;\n[4] 완성된 Request의 헤더는 바꿀 수 없다&quot;)
+    try:
+        # frozen=True만으로는 dict 내부 수정을 못 막는다. MappingProxyType이 그 구멍을 막는다.
+        req.headers[&quot;Authorization&quot;] = &quot;탈취&quot;  # type: ignore[index]
+    except TypeError as e:
+        print(f&quot;  TypeError: {e}&quot;)</code></pre></figure>
+    </details>
+  </div>
+
+  <div class="exercise" id="ex3">
+    <h3><span class="ex-tag">판단</span> 문제 3. 쿼리가 다섯 종류로 고정이라면</h3>
+    <p>다른 팀의 대시보드는 쿼리가 다섯 종류로 정해져 있다. 일별 매출, 월별 매출, 카테고리 Top 10, 지역별 주문 수, VIP 재구매율이다. 쿼리마다 바꿀 수 있는 값은 기간뿐이다. 이 팀에 <code>QueryBuilder</code>를 권하겠는가? 아니면 "이름 붙은 팩토리 함수 다섯 개", 곧 쿼리마다 그것을 만들어 주는 함수를 하나씩 두는 편이 나은가? 근거를 쓰고, 어떤 경우에 결론이 바뀌는지도 쓰라.</p>
+    <details class="solution">
+      <summary>해설 보기</summary>
+      <p><strong>이름 붙은 팩토리 함수 다섯 개가 낫다.</strong> 예를 들면 <code>daily_sales(start, end) -&gt; Query</code> 같은 함수다. 근거는 세 가지다.</p>
+      <ol>
+        <li><strong>조립이 그때그때 달라지지 않는다.</strong> 바뀌는 값이 기간뿐이면, "조건에 따라 단계를 붙였다 뺐다 한다"는 빌더의 가장 큰 장점을 쓸 일이 없다.</li>
+        <li><strong>이름이 하는 일을 말해 준다.</strong> 부르는 곳에 <code>category_top10(...)</code>이라고 적혀 있으면, 일곱 줄짜리 빌더 체인보다 무엇을 하는지 훨씬 빨리 알 수 있다.</li>
+        <li><strong>"허용되는 쿼리는 다섯 개뿐"이라는 사실이 함수 목록에 그대로 드러난다.</strong> 빌더를 바깥에 내놓으면 아무 조합이나 만들 수 있게 된다. 쓰는 쪽이 할 수 있는 일이 쓸데없이 넓어지는 것이다.</li>
+      </ol>
+      <p>빌더를 버리라는 뜻은 아니다. 다섯 함수의 <em>속</em>에서 <code>QueryBuilder</code>를 쓰는 것은 좋은 선택이다. 빌더가 해 주는 검사(위험한 글자가 SQL에 섞이는 것 막기, 여러 필드를 함께 보는 검사)를 그대로 다시 쓸 수 있기 때문이다. 정리하면, 바깥 사람에게 "이것을 쓰라"고 약속하는 이름들, 곧 <dfn class="term" id="term-public-api" data-term="public-api" title="모듈·패키지·클래스가 바깥 사용자에게 쓰라고 약속한 이름들의 집합. 그 밖의 것은 내부 구현으로 취급한다.">공개 API</dfn>는 함수 다섯 개다. 그 약속 밖은 속사정(내부 구현)이고, 빌더는 그 속에서 쓰는 도구다.</p>
+      <p><strong>결론이 바뀌는 경우</strong>는 두 가지다. 첫째, 사용자가 필터를 마음대로 골라 조합하는 "탐색형" 대시보드가 생길 때다. 그러면 가능한 조합이 셀 수 없이 많아지므로 빌더를 바깥에 내놓아야 한다. 둘째, 같은 쿼리를 SQL과 요약 두 모양으로 내야 할 때다. 이때 함수 다섯 개가 저마다 두 모양을 만들게 하면 안 된다. 함수는 <code>Query</code>만 돌려주고, 모양을 만드는 일은 Director와 렌더러에 맡긴다.</p>
+      <p>흔한 오답은 "나중에 늘어날 수도 있으니 빌더"다. 팩토리 함수 속에서 이미 빌더를 쓰고 있다면, 나중에 빌더를 바깥에 내놓는 데는 거의 힘이 들지 않는다. 오히려 미리 넓게 열어 두는 쪽이 대가가 더 크다.</p>
+    </details>
+  </div>
+</section>
+    <nav class="pager"><a class="prev" href="02-abstract-factory-plain.html"><small>← 이전 · 2장</small>추상 팩토리 (Abstract Factory)</a><a class="next" href="04-singleton-plain.html"><small>다음 · 4장 →</small>싱글턴 (Singleton)</a></nav>
+  </main>
+</div>
+<nav class="ver-tabs" aria-label="판 바꾸기"><a class="ver-switch cur" aria-current="page" title="지금 읽는 판: 쉬운 말 판">쉬운말</a><a class="ver-switch" href="03-builder.html" title="요약 판의 같은 절로 이동">요약</a><a class="ver-switch" href="03-builder-full.html" title="원문(긴 버전)의 같은 절로 이동">원문</a></nav>
+<footer class="foot">파이썬 디자인 패턴 · 모든 예제 코드는 코드 블록의 [▶ 실행]으로 직접 실행할 수 있다.</footer>
+<script src="assets/pyhl.js?v=20261119144943"></script>
+<script>PyHL.apply(document);</script>
+<script>
+  /* 테마 전환: 시스템 설정 → 수동 선택 순으로 우선한다. */
+  document.querySelector(".theme-toggle").addEventListener("click", function () {
+    var root = document.documentElement;
+    var dark = root.dataset.theme ? root.dataset.theme === "dark"
+                                  : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("dp-theme", root.dataset.theme); } catch (e) {}
+  });
+  /* 코드 블록 복사 버튼 */
+  document.querySelectorAll("figure.code").forEach(function (fig) {
+    var btn = document.createElement("button");
+    btn.className = "copy"; btn.type = "button"; btn.textContent = "복사";
+    btn.addEventListener("click", function () {
+      navigator.clipboard.writeText(fig.querySelector("code.language-python").innerText).then(function () {
+        btn.textContent = "복사됨"; setTimeout(function () { btn.textContent = "복사"; }, 1200);
+      });
+    });
+    fig.querySelector("figcaption").appendChild(btn);
+  });
+</script>
+<script src="assets/pyrun.js?v=20261119144943"></script>
+<script src="assets/focus-questions.js?v=20261119144943"></script>
+<script src="assets/textbook-code.js?v=20261119144943"></script>
+<script src="assets/textbook-pages.js?v=20261119144943"></script>
+<style>/* 아이콘(Google Material Symbols)·진도 전달 고지·로그인 버튼. 학습지와 호스팅된 교재 페이지가 함께 쓴다.
+   색은 두 곳이 공통으로 가진 변수(--surface, --text, --muted, --border, --accent, --ok …)만 쓰고, 없을 때를 위한 기본값을 둔다. */
+.ms {
+  font-family: "Material Symbols Outlined"; font-weight: 400; font-style: normal; font-size: 1.3em; line-height: 1;
+  display: inline-block; vertical-align: -.26em; letter-spacing: normal; text-transform: none; white-space: nowrap;
+  word-wrap: normal; direction: ltr; -webkit-font-smoothing: antialiased; flex: none;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  font-variant-ligatures: normal !important; font-feature-settings: "liga" 1 !important;
+}
+.ms.fill { font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24; }
+.monbar { max-width: 1052px; margin: 12px auto 0; padding: 9px 16px; font-size: 13.5px; line-height: 1.65; color: var(--text, #1a2332); background: var(--accent-soft, #e8eff5); border: 1px solid var(--accent-line, var(--border, #b9cde0)); border-radius: 12px; }
+.monbar b { color: var(--accent, #1f4f78); }
+.monbar .ms { margin-right: 6px; color: var(--accent, #1f4f78); }
+.monbar.off { background: var(--surface-2, #f1ede5); border-color: var(--border, #dcd5c6); }
+.monbar.off .ms { color: var(--muted, #5a6372); }
+.monbar.off b { color: var(--text, #1a2332); }
+.monbar.err { background: var(--gold-soft, var(--warn-soft, #f6ecd6)); border-color: var(--gold-line, var(--border, #e4d2a4)); }
+.monbar .monst { margin-left: 6px; font-weight: 600; color: var(--ok, #1d6a47); white-space: nowrap; }
+.monbar .monst .ms { color: inherit; margin-right: 3px; }
+.monbar.err .monst { color: var(--warn, #7f5a12); }
+.monbar .monid { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.monbar .monid input { width: 96px; padding: 3px 8px; font: inherit; font-size: 13px; color: var(--text, #1a2332); background: var(--surface, #fff); border: 1px solid var(--line-control, var(--border, #8c8372)); border-radius: 6px; }
+.qbtn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line-control, var(--border, #8c8372)); background: var(--surface, #fff); color: var(--text, #1a2332); font: 600 13.5px/1.4 inherit; cursor: pointer; }
+.qbtn:hover:not(:disabled) { background: var(--accent-soft, #e8eff5); border-color: var(--accent, #1f4f78); color: var(--accent, #1f4f78); }
+.qbtn:disabled { opacity: .5; cursor: default; }
+.qbtn.small { padding: 2px 10px; font-size: 12.5px; }
+.monbar .monacct { font-weight: 600; color: var(--text, #1a2332); }
+.monbar .monmsg { color: var(--bad, #a03a1c); margin-right: 6px; }
+.qbtn.primary { background: var(--accent, #1f4f78); color: var(--on-accent, var(--accent-text, #fff)); border-color: var(--accent, #1f4f78); }
+.qbtn.primary:hover:not(:disabled) { background: var(--accent-strong, var(--accent, #163a5a)); color: var(--on-accent, var(--accent-text, #fff)); }
+.qbtn:focus-visible { outline: 2px solid var(--accent, #1f4f78); outline-offset: 2px; }
+@media print { .monbar { display: none !important; } }
+
+/* 개인정보 수집·이용 동의 창(student-auth.js Consent). 동의 전에는 화면을 가린다. */
+body.cs-lock { overflow: hidden; }
+.cs-overlay { position: fixed; inset: 0; z-index: 3000; background: rgba(22, 32, 46, .97); display: grid; place-items: center; padding: 12px; }      /* 거의 불투명: 동의 전에는 뒤의 내용이 보이지 않는다 */
+.cs-gate { width: min(460px, 100%); }
+.cs-box { background: var(--surface, var(--panel, #fff)); color: var(--text, var(--ink, #1a2332)); border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 16px; width: min(720px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; padding: 18px 20px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); font-size: 14px; line-height: 1.65; }
+.cs-box h3 { margin: 0 0 4px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.cs-box h3 .ms { color: var(--accent, #1f4f78); }
+.cs-lead { margin: 0 0 8px; }
+.cs-acct { color: var(--muted, var(--dim, #5a6372)); font-size: 12.5px; }
+.cs-scroll { overflow: auto; flex: 1 1 auto; min-height: 120px; border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 10px; padding: 4px 14px 10px; background: var(--surface-2, var(--panel-sunk, rgba(127, 127, 127, .07))); }
+.cs-sec h4 { margin: 12px 0 2px; font-size: 14px; color: var(--accent, #1f4f78); }
+.cs-sec p { margin: 3px 0; }
+.cs-sec ul { margin: 3px 0; padding-left: 20px; }
+.cs-sec li { margin: 2px 0; }
+.cs-dim { color: var(--muted, var(--dim, #5a6372)); font-size: 12.5px; margin: 8px 0 0; }
+.cs-ck { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; cursor: pointer; }
+.cs-ck input { margin-top: 5px; width: 18px; height: 18px; flex: none; accent-color: var(--accent, #1f4f78); }
+.cs-tag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 12px; color: var(--on-accent, var(--accent-text, #fff)); background: var(--accent, #1f4f78); margin-right: 4px; }
+.cs-tag.opt { background: var(--muted, var(--dim, #5a6372)); }
+.cs-msg { color: var(--bad, #a03a1c); font-weight: 600; margin-top: 6px; }
+.cs-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.cs-btns .grow { flex: 1; }
+.cs-go .ms { margin-right: 6px; }
+@media print { .cs-overlay { display: none !important; } }
+
+/* 돌발 퀴즈 팝업·피드백(quiz-ui.js). 퀴즈가 떠 있는 동안 화면 스크롤을 잠근다. */
+body.qz-lock { overflow: hidden; }
+.qz-overlay { position: fixed; inset: 0; z-index: 2800; background: rgba(22, 32, 46, .72); display: grid; place-items: center; padding: 12px; }
+.qz-overlay[hidden], .qz-pill[hidden] { display: none; }
+.qz-box { background: var(--surface, var(--panel, #fff)); color: var(--text, var(--ink, #1a2332)); border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 16px; width: min(760px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; padding: 16px 20px; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); font-size: 14.5px; line-height: 1.7; overflow: hidden; }
+.qz-head { display: flex; align-items: center; gap: 10px; }
+.qz-head h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.qz-head h3 .ms { color: var(--accent, #1f4f78); }
+.qz-grow { flex: 1; }
+.qz-timewrap { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 18px; }
+.qz-warn .qz-timewrap { color: var(--bad, #b3352b); }
+.qz-bar { height: 6px; border-radius: 999px; background: var(--border, var(--line, #dcd5c6)); margin: 8px 0; overflow: hidden; }
+.qz-bar > i { display: block; height: 100%; width: 100%; background: var(--accent, #1f4f78); transition: width .5s linear; }
+.qz-warn .qz-bar > i { background: var(--bad, #b3352b); }
+.qz-note { margin: 0 0 8px; font-size: 13px; color: var(--muted, var(--dim, #5a6372)); }
+.qz-body { overflow: auto; flex: 1 1 auto; padding: 2px 2px 6px; }
+.qz-q { margin: 10px 0 14px; }
+.qz-qt { white-space: pre-wrap; margin-bottom: 6px; }
+.qz-ta { display: block; width: 100%; box-sizing: border-box; font: inherit; line-height: 1.6; padding: 8px 10px; border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 10px; background: var(--surface, #fff); color: inherit; resize: vertical; min-height: 92px; }
+.qz-ta:focus { outline: 2px solid var(--accent, #1f4f78); outline-offset: 1px; }
+.qz-ta[readonly] { opacity: .75; }
+.qz-status { min-height: 22px; color: var(--accent, #1f4f78); font-weight: 600; font-size: 13.5px; margin-top: 4px; }
+.qz-btns { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.qz-pill { position: fixed; left: 16px; bottom: 16px; z-index: 2700; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--accent, #1f4f78); color: var(--on-accent, #fff); font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
+.qz-fb .qz-score { font-size: 17px; margin: 6px 0 2px; }
+.qz-sum { margin: 4px 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft, #e8eff5); }
+.qz-fbtxt { padding: 8px 12px; border-left: 3px solid var(--accent, #1f4f78); background: var(--surface-2, var(--panel-sunk, #f6f4ef)); border-radius: 0 8px 8px 0; white-space: pre-wrap; }
+.qz-pips { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
+.qz-pips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent, #1f4f78); box-sizing: border-box; }
+.qz-pips i.on { background: var(--accent, #1f4f78); }
+@media print { .qz-overlay, .qz-pill { display: none !important; } }
+
+/* 돌발퀴즈 피드백 다시 보기(quiz-ui.js): 결과 본문, 목차 메뉴 */
+.qz-ans { margin: 6px 0; padding: 8px 12px; white-space: pre-wrap; word-break: break-word; font: inherit; line-height: 1.6; background: var(--surface-2, var(--panel-sunk, #f1eee7)); border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 8px; }
+.qz-ans.empty { color: var(--muted, var(--dim, #5a6372)); }
+.qz-crit { list-style: none; margin: 4px 0 6px; padding: 0; font-size: 13.5px; }
+.qz-crit li { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0; }
+.qz-crit li.y .ms { color: var(--ok, #2f6b3c); } .qz-crit li.n .ms { color: var(--bad, #b3352b); }
+.qz-item { border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 12px; padding: 6px 14px 10px; margin: 0 0 10px; }
+.qz-item > summary { cursor: pointer; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; }
+.qz-when { color: var(--muted, var(--dim, #5a6372)); font-size: 12.5px; }
+.qz-chip { margin-left: auto; padding: 1px 10px; border-radius: 999px; background: var(--accent-soft, #e8eff5); color: var(--accent, #1f4f78); font-weight: 700; font-size: 13px; }
+.qz-menu, .side-toc a.qz-menu { display: flex; align-items: center; gap: 6px; cursor: pointer; flex-wrap: wrap; }
+.qz-menu .ms { font-size: 18px; }
+.qz-menu-li { margin-top: 10px; border-top: 1px solid var(--border, var(--line, #dcd5c6)); padding-top: 6px; }
+.qz-cnt { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--muted, #5f6368); color: #fff; font-size: 11.5px; line-height: 18px; text-align: center; }
+.qz-cnt.new { background: var(--bad, #b3352b); }
+.qz-menu-top { display: none; text-decoration: none; font-size: .82em; color: var(--accent, #1f4f78); white-space: nowrap; }
+@media (max-width: 900px) { .qz-menu-top { display: inline-flex; } .qz-menu-li { display: none; } }
+
+/* 돌발퀴즈 피드백 구역(각 패턴 장 맨 아래, quiz-ui.js): 팝업이 아니라 페이지 안의 한 구역 */
+.qz-section { margin: 48px 0 24px; padding-top: 24px; border-top: 1px solid var(--border, var(--line, #dcd5c6)); }
+.qz-section h2 { margin-top: 0; }
+.qz-intro, .qz-empty { color: var(--muted, var(--dim, #5a6372)); }
+.qz-section .qz-item { background: var(--surface, #fff); }
+.qz-section .qz-q { padding: 10px 0; border-top: 1px dashed var(--border, var(--line, #dcd5c6)); }
+.qz-lab { margin: 8px 0 2px; font-size: 12.5px; font-weight: 700; color: var(--muted, var(--dim, #5a6372)); }
+.qz-sum b { margin-right: 4px; }
+
+/* 다른 장을 보는 학생에게 진행 중인 돌발퀴즈를 알리는 맨 위 띠 */
+.qz-alert { position: sticky; top: 0; z-index: 2600; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; background: var(--gold, #c8a24a); color: #1b1b1b; font-weight: 700; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+.qz-alert a { color: inherit; text-decoration: underline; }
+.qz-alert-left { font-variant-numeric: tabular-nums; }
+@media print { .qz-alert { display: none !important; } }
+/* 학생 AI 도우미(학습지·교재 공용). 두 곳이 공통으로 가진 색 변수를 쓰고, 없을 때의 기본값을 둔다. */
+.ai-fab { position: relative; width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--gold, #d4ae55); background: var(--navy, #16202e); color: var(--on-navy, #f3efe6); cursor: pointer; display: grid; place-items: center; font-size: 26px; box-shadow: 0 8px 20px -8px rgba(10, 16, 28, .6); transition: transform .15s; }
+.ai-fab:hover { transform: scale(1.06); }
+.ai-fab:focus-visible, .ai-ico:focus-visible, .ai-send:focus-visible, .ai-in:focus-visible { outline: 2px solid var(--accent, #1f4f78); outline-offset: 2px; }
+.ai-fab .ms { font-size: 30px; margin: 0; vertical-align: 0; }
+.ai-panel { position: fixed; right: 88px; bottom: 20px; z-index: 1500; width: min(390px, calc(100vw - 108px)); height: min(600px, calc(100vh - 40px)); display: flex; flex-direction: column; background: var(--surface, #fff); color: var(--text, #1a2332); border: 1px solid var(--border, #dcd5c6); border-radius: 16px; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .5); overflow: hidden; font-size: 14.5px; line-height: 1.65; }
+.ai-panel[hidden], .ai-fab[hidden] { display: none; }
+.ai-panel header { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--navy, #16202e); color: var(--on-navy, #f3efe6); border-bottom: 2px solid var(--gold, #d4ae55); }
+.ai-panel header b { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+.ai-hbtn { display: inline-flex; gap: 2px; }
+.ai-ico { border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 8px; padding: 4px; display: inline-grid; place-items: center; }
+.ai-ico:hover { background: rgba(127, 127, 127, .18); }
+.ai-panel header .ai-ico { color: var(--on-navy, #f3efe6); }
+.ai-panel header .ai-ico:focus-visible { outline-color: var(--focus-on-navy, #f0cd73); }
+.ai-note[hidden] { display: none; }
+.ai-note { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin: 0; padding: 10px 14px; box-shadow: 0 8px 16px -8px rgba(10, 16, 28, .45); font-weight: 400; font-size: 12.5px; line-height: 1.55; color: var(--muted, #5a6372); background: var(--accent-soft, #e8eff5); border-bottom: 1px solid var(--accent-line, var(--border, #b9cde0)); }
+.ai-log { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ai-msg { max-width: 88%; border-radius: 14px; padding: 8px 12px; word-break: keep-all; overflow-wrap: anywhere; }
+.ai-msg img { display: block; max-width: 100%; max-height: 180px; border-radius: 8px; margin-bottom: 6px; }
+.ai-txt { white-space: pre-wrap; }
+.ai-msg.me { align-self: flex-end; background: var(--accent, #1f4f78); color: var(--on-accent, var(--accent-text, #fff)); border-bottom-right-radius: 4px; }
+.ai-msg.bot { align-self: flex-start; background: var(--surface-2, #f1ede5); border-bottom-left-radius: 4px; }
+.ai-msg.refused { background: var(--gold-soft, #f6ecd6); border: 1px solid var(--gold-line, #e4d2a4); }
+.ai-msg.wait { color: var(--muted, #5a6372); font-style: italic; }
+.ai-msg.err { align-self: stretch; max-width: 100%; background: var(--bad-soft, #f8e7e0); color: var(--bad, #a03a1c); border: 1px solid var(--bad, #a03a1c); font-size: 13.5px; }
+.ai-login { padding: 8px 14px; font-size: 13.5px; background: var(--gold-soft, #f6ecd6); border-top: 1px solid var(--gold-line, var(--border, #e4d2a4)); }
+.ai-login[hidden], .ai-prev[hidden] { display: none; }
+.ai-ctx { padding: 4px 14px; font-size: 12px; color: var(--muted, #5a6372); border-top: 1px solid var(--border, #dcd5c6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-ctx .ms { margin-right: 4px; }
+.ai-prev { position: relative; margin: 0 14px 6px; width: 84px; }
+.ai-prev img { width: 84px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #dcd5c6); display: block; }
+.ai-x { position: absolute; top: -8px; right: -8px; border: 1px solid var(--border, #dcd5c6); background: var(--surface, #fff); color: var(--text, #1a2332); border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.ai-x .ms { font-size: 15px; margin: 0; vertical-align: 0; }
+.ai-row { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border, #dcd5c6); }
+.ai-in { flex: 1; resize: none; min-height: 96px; border: 1px solid var(--line-control, var(--border, #8c8372)); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 14.5px; line-height: 1.5; color: var(--text, #1a2332); background: var(--surface, #fff); max-height: 180px; }
+.ai-tools { display: flex; flex-direction: column; gap: 2px; }
+.ai-hint { margin: 0; padding: 0 14px 4px; font-size: 11.5px; line-height: 1.5; color: var(--muted, #5a6372); }
+.ai-hint .ms { font-size: 14px; margin-right: 4px; }
+.ai-panel.drop { outline: 3px dashed var(--accent, #1f4f78); outline-offset: -6px; }
+.ai-send { border: 0; background: var(--accent, #1f4f78); color: var(--on-accent, var(--accent-text, #fff)); border-radius: 10px; width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer; }
+.ai-send:disabled { opacity: .5; cursor: default; }
+.ai-left { display: block; padding: 0 14px 8px; font-size: 12px; color: var(--muted, #5a6372); text-align: right; min-height: 1px; }
+@media (max-width: 640px) { .ai-panel { right: 8px; left: 8px; bottom: 150px; width: auto; height: min(70vh, 560px); } .fab-dock { right: 14px; bottom: 14px; } }
+@media print { .fab-dock, .ai-fab, .ai-panel { display: none !important; } }
+
+/* 오른쪽 아래 아이콘 묶음: 선생님께 질문(위) + AI 도우미(아래). 대화창은 묶음 왼쪽에 뜬다. */
+.fab-dock { position: fixed; right: 20px; bottom: 20px; z-index: 1500; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.ask-fab { background: var(--gold, #d4ae55); color: var(--navy, #16202e); border-color: var(--navy, #16202e); }
+.fab-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; background: var(--bad, #c4391d); color: #fff; font: 700 12px/22px var(--font-sans, system-ui, sans-serif); text-align: center; border: 2px solid var(--surface, #fff); }
+.fab-badge[hidden] { display: none; }
+.ai-msg.teacher { align-self: flex-start; background: var(--gold-soft, #f6ecd6); border: 1px solid var(--gold-line, #e4d2a4); border-bottom-left-radius: 4px; }
+.ask-who { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; margin-bottom: 2px; }
+.ask-who .ms { font-size: 16px; margin: 0; vertical-align: 0; }
+.ask-who span { margin-left: auto; padding-left: 10px; font-weight: 400; color: var(--muted, #5a6372); }
+.ask-time { margin-top: 2px; font-size: 11px; opacity: .8; text-align: right; }
+.ask-noimg { font-style: italic; opacity: .85; }
+.ai-msg.me.wait { opacity: .65; font-style: normal; color: var(--on-accent, var(--accent-text, #fff)); }
+/* 교재에서 코드 편집기를 오른쪽에 고정했을 때(textbook-code.js): 아이콘 묶음과 대화창이 고정 창에 가리지 않도록 왼쪽으로 비킨다. 좁은 화면에서는 아래쪽 고정 창 위로 올린다. */
+body.code-pinned .fab-dock { right: calc(var(--pin-w, 0px) + 20px); }
+body.code-pinned .ai-panel { right: calc(var(--pin-w, 0px) + 88px); }
+@media (max-width: 900px) { body.code-pinned .fab-dock { right: 20px; bottom: calc(55vh + 20px); } }
+
+.ai-hist[hidden] { display: none; }
+.ai-hist { position: absolute; left: 0; right: 0; top: 49px; bottom: 0; z-index: 4; display: flex; flex-direction: column; background: var(--surface, #fff); }
+.ai-hist-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--border, #dcd5c6); }
+.ai-hist-list { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 14px; }
+.ai-hist-item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px dashed var(--border, #dcd5c6); }
+.ai-hist-meta { font-size: 12px; color: var(--muted, #5a6372); }
+.ai-hist-empty { margin: 24px 0; text-align: center; color: var(--muted, #5a6372); }
+.ai-hist-more { align-self: center; }
+</style>
+<script>// 이 파일을 firebase-config.js 로 복사해 Firebase 콘솔의 웹 앱 설정값을 채운 뒤 `python3 inquiry/build.py` 를 실행하세요.
+// (웹 앱 config는 비밀이 아니지만, 접근 통제는 firestore.rules·functions가 맡습니다.)
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB4Uq99CbKzTgHaqTR_AHXPXjKoXlN1AYc",
+  authDomain: "dshs-inquiry-feedback-21382.firebaseapp.com",
+  projectId: "dshs-inquiry-feedback-21382",
+  appId: "1:187448839872:web:437fdf433edc402eb0e725"
+};
+window.FIREBASE_REGION = "asia-northeast3";   // Functions 지역(firebase/functions/config.js의 REGION과 같아야 함)
+window.TEACHER_DOMAIN = "ts.hs.kr";           // 교사 학교 계정 도메인(firestore.rules·functions/config.js와 같게)
+</script>
+<script>"use strict";
+/* Firebase 어댑터(학생·교사 공용). 빌드에서 firebase-config.js가 있을 때만 포함된다.
+   SDK는 고정 버전 CDN에서 필요할 때 불러온다. 모든 규칙 검사는 서버(firestore.rules, functions)가 한다. */
+const FB = (() => {
+  const VER = "11.10.0", BASE = `https://www.gstatic.com/firebasejs/${VER}/`;
+  const REGION = window.FIREBASE_REGION || "asia-northeast3", DOMAIN = window.TEACHER_DOMAIN || "ts.hs.kr";
+  const EMU = /[?&]emulator\b/.test(location.search);
+  let M = null;
+  /* 학생 식별은 로그인 계정으로만 한다: 진도 문서 ID = uid, 이름 = 계정 이름(없으면 이메일 앞부분), 이메일 = 계정 이메일 */
+  const who = u => ({ name: ((u.displayName || "").trim() || (u.email || "").split("@")[0]), email: (u.email || "").toLowerCase() });
+
+  async function load() {
+    if (M) return M;
+    const [app, auth, fs, fn] = await Promise.all(["app", "auth", "firestore", "functions"].map(n => import(`${BASE}firebase-${n}.js`)));
+    const a = app.initializeApp(window.FIREBASE_CONFIG), au = auth.getAuth(a), db = fs.getFirestore(a), fx = fn.getFunctions(a, REGION);
+    if (EMU) { auth.connectAuthEmulator(au, "http://localhost:9099", { disableWarnings: true }); fs.connectFirestoreEmulator(db, "localhost", 8080); fn.connectFunctionsEmulator(fx, "localhost", 5001); }
+    return (M = { app, auth, fs, fn, au, db, fx });
+  }
+
+  /* ---------- 공통 ---------- */
+  /* 지금 로그인한 학교 Google 계정(없으면 null). 학생·교사 모두 같은 로그인을 쓴다. */
+  async function currentUser() {
+    const m = await load(); await m.au.authStateReady();
+    const u = m.au.currentUser; return u && !u.isAnonymous ? u : null;
+  }
+  async function schoolUser() {
+    const u = await currentUser();
+    if (!u) { const e = new Error("학교 Google 계정으로 로그인해야 합니다."); e.code = "auth/login-required"; throw e; }
+    return u;
+  }
+  const call = async (name, data) => { const m = await load(); return (await m.fn.httpsCallable(m.fx, name)(data)).data; };
+  const fbErr = e => (e && (e.message || e.code)) || String(e);
+
+  /* ---------- 학생 AI 도우미 ---------- */
+  const watchAssistant = cb => watchDoc("config", "assistant", cb);
+  const askAssistant = p => call("askAssistant", p);
+  /* 이 화면의 장에서 남은 질문 수: {chapter, chapterTitle, limit, used, left} */
+  const assistantQuota = chapter => call("getAssistantQuota", { chapter });
+  /* 내 지난 AI 대화(최신부터 20건): {rows:[{at,where,question,hasImage,reply,refused,failed}], more}. before = 이전 쪽 마지막 at */
+  const myChatHistory = before => call("getMyChatHistory", before ? { before } : {});
+
+  /* ---------- 선생님께 질문(학생 ↔ 교사) ----------
+     대화는 askThreads/{학생 uid}(요약·안 읽음 수)와 그 아래 msgs(한 건씩). 쓰기는 모두 함수가 하고 화면은 실시간으로 읽기만 한다(firestore.rules). */
+  /* 질문 보내기. p = {text, image?:{mime,data}, context:{kind, chapter, title, selection}}. 개수 제한은 없다(서버가 1분에 10번까지만 받는다). */
+  const askTeacher = p => call("askTeacher", p);
+  /* 읽음 처리: 학생은 uid 없이(내 '새 답변' 배지), 교사는 학생 uid 를 주어(그 학생의 '새 질문' 배지) 부른다. */
+  const markAskRead = uid => call("markAskRead", uid ? { uid } : {});
+  const watchMyThread = (uid, cb) => watchDoc("askThreads", uid, cb);
+  /* 한 학생 대화의 메시지를 오래된 순으로 실시간 구독(학생은 본인 것만, 교사는 누구 것이든). cb(rows) 또는 오류 시 cb(null, err). */
+  async function watchAskMsgs(uid, cb) {
+    const m = await load(), { collection, query, orderBy, onSnapshot } = m.fs;
+    return onSnapshot(query(collection(m.db, "askThreads", uid, "msgs"), orderBy("at")), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e));
+  }
+  /* 교사: 모든 학생의 대화 목록(요약), 답변, AI 추천 답변, 대화 삭제, AI 추천 사용 집계 */
+  const watchAskThreads = cb => live("askThreads", cb);
+  const replyToStudent = (uid, text, viaAi) => call("replyToStudent", { uid, text, viaAi: !!viaAi });
+  const suggestReply = uid => call("suggestReply", { uid });
+  async function deleteAskThread(uid) {
+    const m = await load(), { collection, getDocs, writeBatch, doc, limit, query } = m.fs;
+    for (;;) {
+      const snap = await getDocs(query(collection(m.db, "askThreads", uid, "msgs"), limit(200))); if (snap.empty) break;
+      const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit();
+    }
+    await m.fs.deleteDoc(doc(m.db, "askThreads", uid));
+  }
+  async function watchAskStats(cb) { const m = await load(); return m.fs.onSnapshot(m.fs.doc(m.db, "stats", "askTeacher"), s => cb(s.exists() ? s.data() : null, null), e => cb(null, e)); }
+
+  /* ---------- 교재 코드 편집기에서 학생이 단 주석·고친 코드(codeNotes) ----------
+     학생: 내 블록 전부 읽기(loadMyCode), 블록 하나 저장(saveCodeBlock: 학생 요약 문서와 블록을 한 묶음으로 쓴다), 블록 삭제(처음 코드로 되돌렸을 때).
+     교사: 학생 목록(watchCodeStudents)과 한 학생의 블록(loadStudentCode), 한 학생의 코드 기록 삭제(deleteStudentCode). 규칙이 서버에서 권한·모양·서버 시각을 강제한다. */
+  async function loadMyCode() {
+    const user = await schoolUser(), m = await load(), { collection, getDocs } = m.fs;
+    const snap = await getDocs(collection(m.db, "codeNotes", user.uid, "blocks"));
+    return Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+  }
+  async function saveCodeBlock(bid, rec) {
+    const user = await schoolUser(), m = await load(), { doc, writeBatch, serverTimestamp } = m.fs, w = who(user), b = writeBatch(m.db);
+    b.set(doc(m.db, "codeNotes", user.uid), { uid: user.uid, student: { name: w.name.slice(0, 80), email: w.email }, updatedAt: serverTimestamp() });
+    b.set(doc(m.db, "codeNotes", user.uid, "blocks", bid), { page: rec.page, kind: rec.kind, idx: rec.idx, title: String(rec.title || "").slice(0, 200), h: rec.h, code: rec.code, added: rec.added, addedN: rec.addedN, updatedAt: serverTimestamp() });
+    await b.commit();
+  }
+  async function deleteCodeBlock(bid) {
+    const user = await schoolUser(), m = await load();
+    await m.fs.deleteDoc(m.fs.doc(m.db, "codeNotes", user.uid, "blocks", bid));
+  }
+  const watchCodeStudents = cb => live("codeNotes", cb);
+  async function loadStudentCode(uid) {
+    const m = await load(), snap = await m.fs.getDocs(m.fs.collection(m.db, "codeNotes", uid, "blocks"));
+    return snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  }
+  async function deleteStudentCode(uid) {
+    const m = await load(), { collection, getDocs, writeBatch, doc, limit, query } = m.fs;
+    for (;;) {
+      const snap = await getDocs(query(collection(m.db, "codeNotes", uid, "blocks"), limit(200))); if (snap.empty) break;
+      const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit();
+    }
+    await m.fs.deleteDoc(doc(m.db, "codeNotes", uid));
+  }
+
+  /* ---------- 돌발 퀴즈(패턴별 서술형) ----------
+     학생: 현재 퀴즈(watchQuiz = config/quiz), 서버 시각(quizNow), 답안 제출(submitQuiz), 나에게 보낸 결과(watchMyQuizResults).
+     교사: 제시·마감(startQuiz·closeQuiz), 퀴즈 기록·답안·채점 구독, AI 채점(gradeQuizAnswer)·점수 저장(saveQuizGrade)·학생에게 보내기(releaseQuiz), 기록 삭제. 쓰기는 모두 함수가 한다. */
+  const watchQuiz = cb => watchDoc("config", "quiz", cb);
+  const quizNow = () => call("quizNow", {});
+  const submitQuiz = (sid, answers) => call("submitQuiz", { sid, answers });
+  async function watchMyQuizResults(uid, cb) {
+    const m = await load(), { collection, query, where, onSnapshot } = m.fs;
+    return onSnapshot(query(collection(m.db, "quizResults"), where("uid", "==", uid)), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), () => cb(null));
+  }
+  const quizResultDetail = sid => call("quizResultDetail", { sid });       // 내가 받은 피드백의 자세한 내용(내 답·채점 기준별 충족)
+  const startQuiz = p => call("startQuiz", p);
+  const closeQuiz = sid => call("closeQuiz", { sid });
+  const watchQuizSessions = cb => live("quizSessions", cb, m => m.fs.query(m.fs.collection(m.db, "quizSessions"), m.fs.orderBy("startedAt", "desc"), m.fs.limit(30)));
+  async function watchQuizSub(sid, sub, cb) {
+    const m = await load();
+    return m.fs.onSnapshot(m.fs.collection(m.db, "quizSessions", sid, sub), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e));
+  }
+  const watchQuizAnswers = (sid, cb) => watchQuizSub(sid, "answers", cb);
+  const watchQuizGrades = (sid, cb) => watchQuizSub(sid, "grades", cb);
+  const gradeQuizAnswer = (sid, uid) => call("gradeQuizAnswer", { sid, uid });
+  const saveQuizGrade = (sid, uid, scores, summary) => call("saveQuizGrade", { sid, uid, scores, summary });
+  const releaseQuiz = (sid, uids) => call("releaseQuiz", uids ? { sid, uids } : { sid });
+  async function deleteQuizSession(sid) {
+    const m = await load(), { collection, getDocs, writeBatch, doc, query, where } = m.fs;
+    const kill = async q => { for (;;) { const snap = await getDocs(q); if (snap.empty) break; const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit(); } };
+    await kill(collection(m.db, "quizSessions", sid, "answers")); await kill(collection(m.db, "quizSessions", sid, "grades"));
+    await kill(query(collection(m.db, "quizResults"), where("sid", "==", sid)));
+    await m.fs.deleteDoc(doc(m.db, "quizSessions", sid));
+  }
+
+  /* ---------- 개인정보 수집·이용 동의 ---------- */
+  /* 내 동의 문서 구독: 문서가 없으면 null(동의한 적 없음·철회), 읽기에 실패하면 undefined(모름). 문서 모양은 firestore.rules 의 consentOk 가 강제한다. */
+  const watchMyConsent = (uid, cb) => watchDoc("consents", uid, cb);
+  /* 동의 저장. version = 동의한 문구의 버전, ai = 선택 항목(AI 도우미)에 동의했는지. 동의 일시는 서버 시각이다. */
+  async function saveConsent(version, ai) {
+    const user = await schoolUser(), m = await load(), { doc, setDoc, serverTimestamp } = m.fs, w = who(user);
+    await setDoc(doc(m.db, "consents", user.uid), { uid: user.uid, student: { name: w.name.slice(0, 80), email: w.email }, version, ai: !!ai, agreedAt: serverTimestamp() });
+  }
+  /* 동의 초기화(교사만 — 규칙): 그 학생의 동의 문서를 지운다. 학생은 다음에 화면을 열 때(열어 둔 화면은 곧바로) 다시 동의해야 하고, 그 전까지 진도·AI 질문이 막힌다. 학생은 스스로 철회할 수 없다(선택 항목 ai 를 false → true 로 바꾸는 동의만 saveConsent 로 직접 할 수 있다). */
+  async function resetConsent(uid) {
+    const m = await load();
+    await m.fs.deleteDoc(m.fs.doc(m.db, "consents", uid));
+  }
+
+  /* ---------- 진도 수집(학생) ---------- */
+  /* 문서 하나를 실시간으로 구독한다. 문서가 없으면 null, 읽기에 실패하면 undefined 를 콜백에 준다. */
+  async function watchDoc(col, id, cb) {
+    const m = await load();
+    return m.fs.onSnapshot(m.fs.doc(m.db, col, id), s => cb(s.exists() ? s.data() : null), () => cb(undefined));
+  }
+  const watchMonitor = cb => watchDoc("config", "monitor", cb);
+  /* 진도 한 번 전송. p = {weeks?, chapters?, where?, focus?, activeMs, lastActiveAt(ms)}. 응답 본문은 보내지 않는다.
+     학습지는 weeks 를, 교재 페이지는 chapters 를 보낸다. merge 로 쓰므로 서로의 필드를 덮어쓰지 않는다. */
+  async function reportProgress(p) {
+    const user = await schoolUser(), m = await load(), { doc, setDoc, serverTimestamp, Timestamp } = m.fs;
+    const d = { student: who(user),
+      uid: user.uid, activeMs: Math.round(p.activeMs), lastActiveAt: Timestamp.fromMillis(p.lastActiveAt), updatedAt: serverTimestamp() };
+    if (p.weeks) d.weeks = p.weeks;
+    if (p.chapters) d.chapters = p.chapters;
+    if (p.where) d.where = String(p.where).slice(0, 80);
+    if (p.focus) Object.assign(d, { view: p.focus.view, viewAt: Timestamp.fromMillis(p.focus.viewAt), leaves: p.focus.leaves, awayMs: p.focus.awayMs });   // 화면을 보고 있는지(student-auth.js FocusTrack)
+    await setDoc(doc(m.db, "progress", user.uid), d, { merge: true });
+  }
+
+  /* 내 진도 문서 한 번 읽기(없으면 null). 기기를 바꾸거나 기록이 지워져도 값이 줄지 않게, 보내기 전에 서버의 값과 비교해 큰 쪽을 쓴다. */
+  async function readMyProgress() {
+    const u = await schoolUser(), m = await load(), s = await m.fs.getDoc(m.fs.doc(m.db, "progress", u.uid));
+    return s.exists() ? s.data() : null;
+  }
+
+  /* ---------- 진도 제어(교사) ---------- */
+  async function watchProgress(cb) {
+    const m = await load();
+    return m.fs.onSnapshot(m.fs.collection(m.db, "progress"), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e));
+  }
+  /* 켜기/끄기는 서버 함수가 한다: 스위치와 변경 이력(monitorEvents)을 서버 시각으로 함께 쓰고, 클라이언트는 직접 쓰지 못한다. */
+  const saveMonitor = on => call("setMonitor", { on: !!on });
+  const watchMonitorEvents = cb => live("monitorEvents", cb, m => m.fs.query(m.fs.collection(m.db, "monitorEvents"), m.fs.orderBy("at", "desc"), m.fs.limit(30)));
+  /* 켜기/끄기와 기본 한도(limit)는 같은 문서(config/assistant)에 있으므로 merge 로 써서 서로 지우지 않는다. */
+  async function saveAssistant(on) {
+    const m = await load();
+    await m.fs.setDoc(m.fs.doc(m.db, "config", "assistant"), { on: !!on, updatedBy: m.au.currentUser.email, updatedAt: m.fs.Timestamp.now() }, { merge: true });
+  }
+  /* 장별 기본 질문 한도(학생 한 명이 장 하나에서). 서버가 0~1000 의 정수가 아니면 기본값(40)으로 본다. */
+  async function saveAssistantLimit(n) {
+    const m = await load();
+    await m.fs.setDoc(m.fs.doc(m.db, "config", "assistant"), { limit: n, limitBy: m.au.currentUser.email, limitAt: m.fs.Timestamp.now() }, { merge: true });
+  }
+  /* 학생·장별 한도 가감: chapter 는 "all"(모든 장) 또는 장 키, value 는 기본 한도에 더할 값(0 이면 가감 없음). 함수가 교사를 확인하고 쓴다. */
+  const setAssistantQuota = (uid, chapter, value) => call("setAssistantQuota", { uid, chapter, value });
+  /* AI 도우미 기록·집계(교사). 함수가 쓰고 교사만 읽는다. */
+  const live = (col, cb, q) => load().then(m => m.fs.onSnapshot(q ? q(m) : m.fs.collection(m.db, col), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e)));
+  const watchConsents = cb => live("consents", cb);           // 학생들의 개인정보 동의 기록(교사)
+  const watchChatUsage = cb => live("chatUsage", cb);
+  const watchChatQuota = cb => live("chatQuota", cb);
+  const watchChatLogs = (cb, n) => live("chatLogs", cb, m => m.fs.query(m.fs.collection(m.db, "chatLogs"), m.fs.orderBy("at", "desc"), m.fs.limit(n || 200)));
+  async function watchStats(cb) { const m = await load(); return m.fs.onSnapshot(m.fs.doc(m.db, "stats", "assistant"), s => cb(s.exists() ? s.data() : null, null), e => cb(null, e)); }
+  /* 대화 기록 한 쪽. o = {uid?, kind: all|refused|error|image, size, after?(앞 쪽의 마지막 문서)}. 서버 쿼리로 거르고 커서로 넘긴다.
+     반환 {rows, last, more}: more 는 다음 쪽이 있는지(size+1 건을 읽어 알아낸다). 필터 조합마다 복합 색인이 필요하다(firestore.indexes.json). */
+  function chatLogQuery(m, o) {
+    const { collection, query, where } = m.fs, cs = [];
+    if (o.uid) cs.push(where("uid", "==", o.uid));
+    if (o.kind === "refused") cs.push(where("refused", "==", true));
+    else if (o.kind === "error") cs.push(where("failed", "==", true));
+    else if (o.kind === "image") cs.push(where("hasImage", "==", true));
+    return { cs, col: collection(m.db, "chatLogs"), query };
+  }
+  async function chatLogsPage(o) {
+    const m = await load(), { orderBy, limit, startAfter, getDocs } = m.fs, q = chatLogQuery(m, o), size = o.size || 20;
+    const extra = [orderBy("at", "desc")]; if (o.after) extra.push(startAfter(o.after)); extra.push(limit(size + 1));
+    const docs = (await getDocs(q.query(q.col, ...q.cs, ...extra))).docs, page = docs.slice(0, size);
+    return { rows: page.map(d => Object.assign({ id: d.id }, d.data())), last: page.length ? page[page.length - 1] : null, more: docs.length > size };
+  }
+  /* 같은 조건의 전체 건수(서버 집계, 문서를 내려받지 않는다). 실패하면 null. */
+  async function chatLogsCount(o) {
+    try { const m = await load(), q = chatLogQuery(m, o); return (await m.fs.getCountFromServer(q.query(q.col, ...q.cs))).data().count; } catch (e) { return null; }
+  }
+  /* 모든 대화 기록 삭제(교사만 — 규칙). 많을 수 있으므로 400건씩 묶어서 지운다. */
+  async function clearChatLogs() {
+    const m = await load(), { collection, query, limit, getDocs, writeBatch } = m.fs; let n = 0;
+    for (;;) {
+      const snap = await getDocs(query(collection(m.db, "chatLogs"), limit(400))); if (snap.empty) break;
+      const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit(); n += snap.size;
+    }
+    return n;
+  }
+  async function clearProgress() {
+    const m = await load(), { collection, getDocs, deleteDoc } = m.fs;
+    const snap = await getDocs(collection(m.db, "progress"));
+    await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
+    return snap.size;
+  }
+
+  /* ---------- 교사 ---------- */
+  async function signIn() {
+    const m = await load(), p = new m.auth.GoogleAuthProvider();
+    p.setCustomParameters({ hd: DOMAIN, prompt: "select_account" });
+    return m.auth.signInWithPopup(m.au, p);
+  }
+  async function onAuth(cb) { const m = await load(); return m.auth.onAuthStateChanged(m.au, cb); }
+  async function signOut() { const m = await load(); return m.auth.signOut(m.au); }
+  const teacherContent = () => call("getTeacherContent", {});
+
+  return { who, domain: DOMAIN, fbErr, currentUser,
+           watchMyConsent, saveConsent, resetConsent, watchConsents,
+           watchMonitor, reportProgress, readMyProgress, watchAssistant, askAssistant, assistantQuota, myChatHistory, saveAssistant, saveAssistantLimit, setAssistantQuota, watchChatUsage, watchChatQuota, watchChatLogs, chatLogsPage, chatLogsCount, watchStats, clearChatLogs,
+           askTeacher, markAskRead, watchMyThread, watchAskMsgs, watchAskThreads, replyToStudent, suggestReply, deleteAskThread, watchAskStats,
+           loadMyCode, saveCodeBlock, deleteCodeBlock, watchCodeStudents, loadStudentCode, deleteStudentCode,
+           watchQuiz, quizNow, submitQuiz, watchMyQuizResults, quizResultDetail, startQuiz, closeQuiz, watchQuizSessions, watchQuizAnswers, watchQuizGrades, gradeQuizAnswer, saveQuizGrade, releaseQuiz, deleteQuizSession,
+           watchProgress, saveMonitor, watchMonitorEvents, clearProgress,
+           signIn, onAuth, signOut, teacherContent };
+})();
+</script>
+<script>"use strict";
+/* 학생용·교사용이 공유하는 엔진: 문항 렌더링, 응답 판정, 파일 입출력.
+   응답 값의 모양(학생 브라우저의 localStorage에 JSON 문자열로 저장된다)
+   text: string | choice: {sel, why} | multi: {sel:[], why} | table: string[][] | sort: {카드번호: 칸번호}
+   triples: string[][3] | list: string[] | scales: (number|null)[] | code: string */
+
+const APP = "dp-inquiry", SCHEMA = 1;
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "html") e.innerHTML = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+}
+
+/* 머티리얼 아이콘(Google Material Symbols). 이모지 대신 쓴다. name 은 아이콘 이름(예: "send"). */
+function ico(name, cls) { return el("span", { class: "ms" + (cls ? " " + cls : ""), "aria-hidden": "true" }, name); }
+const icoHtml = (name, cls) => `<span class="ms${cls ? " " + cls : ""}" aria-hidden="true">${name}</span>`;
+function autosize(t) { if (t.classList.contains("code")) return; t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
+function toast(msg) {
+  let t = $(".toast"); if (!t) { t = el("div", { class: "toast" }); document.body.append(t); }
+  t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2400);
+}
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function safeName(s) { return String(s || "").trim().replace(/[\\/:*?"<>|\s]+/g, "_"); }
+function stamp(d) { d = d || new Date(); const p = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+
+/* ---------- 응답 여부 ---------- */
+const nonEmpty = s => typeof s === "string" && s.trim() !== "";
+function isAnswered(it, v) {
+  if (v == null) return false;
+  switch (it.type) {
+    case "text": return nonEmpty(v);
+    case "code": return nonEmpty(v) && v.trim() !== (it.starter || "").trim();
+    case "choice": return v.sel != null;
+    case "multi": return Array.isArray(v.sel) && v.sel.length > 0;
+    case "table": return Array.isArray(v) && v.some(r => Array.isArray(r) && r.some(nonEmpty));
+    case "sort": return Object.values(v).some(x => x !== "" && x != null);
+    case "triples": return Array.isArray(v) && v.filter(r => r.every(nonEmpty)).length > 0;
+    case "list": return Array.isArray(v) && v.some(nonEmpty);
+    case "scales": return Array.isArray(v) && v.some(x => x != null);
+  }
+  return false;
+}
+const ANSWERABLE = it => it.type !== "info";
+function weekProgress(week, answers) {
+  let total = 0, done = 0;
+  for (const st of week.stages) for (const it of st.items) if (ANSWERABLE(it) && !it.optional) { total++; if (isAnswered(it, answers[it.id])) done++; }
+  return { total, done };
+}
+/* ---------- 입력 위젯 ---------- */
+function taInput(val, onChange, o) {
+  o = o || {};
+  const t = el("textarea", { rows: o.rows || 3, placeholder: o.placeholder || "", class: o.code ? "code" : "", spellcheck: o.code ? "false" : null });
+  t.value = val || "";
+  t.addEventListener("input", () => { autosize(t); onChange(t.value); });
+  if (o.code) t.addEventListener("keydown", e => {
+    if (e.key === "Tab") { e.preventDefault(); const s = t.selectionStart; t.setRangeText("    ", s, t.selectionEnd, "end"); onChange(t.value); }
+  });
+  requestAnimationFrame(() => autosize(t));
+  setTimeout(() => autosize(t), 60);
+  return t;
+}
+
+/* 안내문 속 예제 코드(<pre><code>)를 실행·편집 가능한 칸으로 바꾼다. 고친 내용은 저장하지 않는다. */
+function enhanceCode(root) {
+  $$("pre", root).forEach(pre => {
+    const c = pre.querySelector("code"); if (!c) return;
+    const code = c.textContent;
+    pre.replaceWith(PyRun.mountEditor({ code, minRows: 3, label: "예제 코드 — 실행하거나 고쳐 볼 수 있어요" }).el);
+  });
+  return root;
+}
+
+function renderInput(it, val, set) {
+  switch (it.type) {
+    case "info": return enhanceCode(el("div", { html: it.html || "" }));
+    case "text": return taInput(val, set, { rows: it.rows || 3, placeholder: (it.hint || "").replace(/<[^>]+>/g, "") });
+    case "code": {
+      const ed = PyRun.mountEditor({
+        code: val == null ? (it.starter || "") : val, starter: it.starter || "", minRows: 8, label: "코드 작성",
+        example: it.answer, exampleTitle: "예시 코드 (정답 예시)", onChange: set,
+      });
+      return ed.el;
+    }
+    case "choice": case "multi": {
+      const multi = it.type === "multi", cur = val || { sel: multi ? [] : null, why: "" };
+      const box = el("div", { class: "opts" });
+      it.options.forEach((o, i) => {
+        const inp = el("input", { type: multi ? "checkbox" : "radio", name: it.id });
+        inp.checked = multi ? cur.sel.includes(i) : cur.sel === i;
+        const lab = el("label", { class: "opt" + (inp.checked ? " sel" : "") }, inp, el("span", { html: o }));
+        inp.addEventListener("change", () => {
+          if (multi) cur.sel = $$("input", box).map((x, j) => x.checked ? j : -1).filter(j => j >= 0);
+          else cur.sel = i;
+          $$(".opt", box).forEach((l, j) => l.classList.toggle("sel", multi ? cur.sel.includes(j) : cur.sel === j));
+          set({ sel: cur.sel, why: cur.why });
+        });
+        box.append(lab);
+      });
+      const out = el("div", {}, box);
+      if (it.why !== false) {
+        const w = taInput(cur.why, v => { cur.why = v; set({ sel: cur.sel, why: v }); }, { rows: 2, placeholder: it.whyHint || "그렇게 고른 이유를 적어 보세요." });
+        out.append(el("div", { class: "why" }, el("label", {}, "이유·근거"), w));
+      }
+      return out;
+    }
+    case "table": {
+      const cur = (val || []).map(r => r.slice());
+      const R = it.rows.length, C = it.cols.length;
+      for (let r = 0; r < R; r++) { cur[r] = cur[r] || []; for (let c = 0; c < C; c++) cur[r][c] = cur[r][c] || ""; }
+      const thead = el("thead", {}, el("tr", {}, el("th", {}, it.corner || ""), it.cols.map(c => el("th", {}, c))));
+      const tbody = el("tbody", {}, it.rows.map((rl, r) => el("tr", {}, el("th", { html: rl }),
+        it.cols.map((_, c) => el("td", {}, taInput(cur[r][c], v => { cur[r][c] = v; set(cur.map(x => x.slice())); }, { rows: 2 }))))));
+      return el("div", { class: "tbl-wrap" }, el("table", { class: "grid" }, thead, tbody));
+    }
+    case "sort": {
+      const cur = Object.assign({}, val || {});
+      return el("div", {}, it.cards.map((c, i) => {
+        const s = el("select", {}, el("option", { value: "" }, "— 고르기 —"), it.buckets.map((b, j) => el("option", { value: j }, b)));
+        s.value = cur[i] == null ? "" : String(cur[i]);
+        s.addEventListener("change", () => { if (s.value === "") delete cur[i]; else cur[i] = Number(s.value); set(Object.assign({}, cur)); });
+        return el("div", { class: "sortrow" }, el("div", { html: c }), s);
+      }));
+    }
+    case "triples": {
+      let rows = (val && val.length ? val : Array.from({ length: it.min || 3 }, () => ["", "", ""])).map(r => r.slice());
+      const wrap = el("div"), dl = el("datalist", { id: "dl-" + it.id }, (it.relations || []).map(r => el("option", { value: r })));
+      const emit = () => set(rows.map(r => r.slice()));
+      const draw = () => {
+        wrap.replaceChildren(dl, ...rows.map((r, i) => {
+          const mk = (k, ph, list) => { const x = el("input", { type: "text", placeholder: ph, list: list ? "dl-" + it.id : null }); x.value = r[k]; x.addEventListener("input", () => { r[k] = x.value; emit(); }); return x; };
+          return el("div", { class: "triple" }, mk(0, "개념 A"), mk(1, "관계(→)", true), mk(2, "개념 B"),
+            el("button", { class: "xbtn", type: "button", title: "삭제", onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push(["", "", ""]); emit(); draw(); } }, "×"));
+        }), el("button", { class: "btn small addbtn", type: "button", onclick: () => { rows.push(["", "", ""]); draw(); } }, "+ 관계 추가"));
+      };
+      draw(); return wrap;
+    }
+    case "list": {
+      let rows = (val && val.length ? val : Array(it.n || 3).fill("")).slice();
+      const wrap = el("div"), emit = () => set(rows.slice());
+      const draw = () => {
+        wrap.replaceChildren(...rows.map((r, i) => {
+          const x = el("input", { type: "text", placeholder: (it.hint || "").replace(/<[^>]+>/g, "") }); x.value = r;
+          x.addEventListener("input", () => { rows[i] = x.value; emit(); });
+          return el("div", { class: "listrow" }, el("span", { class: "n" }, i + 1 + "."), x,
+            el("button", { class: "xbtn", type: "button", title: "삭제", onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push(""); emit(); draw(); } }, "×"));
+        }), el("button", { class: "btn small addbtn", type: "button", onclick: () => { rows.push(""); draw(); const ins = $$("input", wrap); ins[ins.length - 1].focus(); } }, "+ 칸 추가"));
+      };
+      draw(); return wrap;
+    }
+    case "scales": {
+      const cur = (val || []).slice(); while (cur.length < it.items.length) cur.push(null);
+      const lo = (it.labels || ["전혀 아니다", "매우 그렇다"]);
+      return el("div", {}, it.items.map((s, i) => el("div", { class: "scale-row" }, el("div", { html: s }),
+        el("div", {}, el("div", { class: "scale-pts" }, [1, 2, 3, 4, 5].map(n => {
+          const inp = el("input", { type: "radio", name: it.id + "-" + i, value: n }); inp.checked = cur[i] === n;
+          inp.addEventListener("change", () => { cur[i] = n; set(cur.slice()); });
+          return el("label", {}, inp, el("span", {}, n));
+        })), el("div", { class: "scale-ends" }, el("span", {}, lo[0]), el("span", {}, lo[1]))))));
+    }
+  }
+  return el("div", {}, "(지원하지 않는 문항 유형)");
+}
+
+/* ---------- 상태 ---------- */
+function newState() { return { app: APP, schema: SCHEMA, student: { name: "", number: "", klass: "" }, answers: {}, feedback: {}, saved: null }; }
+function validState(d) { return d && d.app === APP && d.answers && typeof d.answers === "object"; }
+function initTheme() {
+  const t = lsGet("dp-theme"); if (t) document.documentElement.dataset.theme = t;
+  /* 로그인 화면과 본 화면에 토글 버튼이 따로 있고 initTheme 가 두 번 불릴 수 있으므로, 모든 버튼에 한 번씩만 처리기를 붙인다(중복되면 한 번 눌러도 두 번 뒤집혀 안 바뀐다). */
+  document.querySelectorAll(".theme-toggle").forEach(b => {
+    if (b.dataset.bound) return; b.dataset.bound = "1";
+    b.addEventListener("click", () => {
+      const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      r.dataset.theme = dark ? "light" : "dark"; lsSet("dp-theme", r.dataset.theme);
+    });
+  });
+}
+const STAGE_NO = { engage: 1, find: 2, sort: 3, general: 4, transfer: 5, reflect: 6 };
+</script>
+<script>const TB_DATA = {"chapters": [{"slug": "00-intro", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "why-patterns", "title": "1. 왜 패턴인가"}, {"id": "principles-revisited", "title": "2. 세 원칙의 재해석: 원칙에서 패턴으로"}, {"id": "gof-anatomy", "title": "3. 패턴을 읽는 법"}, {"id": "python-lens", "title": "4. 파이썬이라는 렌즈"}, {"id": "how-to-read", "title": "5. 이 교재의 구성과 사용법"}, {"id": "pattern-map", "title": "6. 15개 패턴 지도"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "서론", "full": "서론: OOP 원리에서 패턴으로", "subtitle": "원리를 알면서도 설계가 막히는 순간, 패턴은 무엇을 더해 주는가", "part": "", "group": "intro"}, {"slug": "01-factory-method", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "팩토리 메서드", "full": "팩토리 메서드 (Factory Method)", "subtitle": "'언제 만들지'는 프레임워크가, '무엇을 만들지'는 하위 클래스가", "part": "생성 패턴", "group": "create"}, {"slug": "02-abstract-factory", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "추상 팩토리", "full": "추상 팩토리 (Abstract Factory)", "subtitle": "함께 쓰여야 하는 객체들을, 섞이지 않게 한 번에", "part": "생성 패턴", "group": "create"}, {"slug": "03-builder", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "빌더", "full": "빌더 (Builder)", "subtitle": "한 번에 만들기 어려운 객체를, 단계적으로 읽히게 조립하기", "part": "생성 패턴", "group": "create"}, {"slug": "04-singleton", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "싱글턴", "full": "싱글턴 (Singleton)", "subtitle": "'하나여야 한다'와 '어디서든 얻는다'를 떼어 놓기", "part": "생성 패턴", "group": "create"}, {"slug": "05-adapter", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "어댑터", "full": "어댑터 (Adapter)", "subtitle": "고칠 수 없는 남의 인터페이스를 우리 언어로 번역하기", "part": "구조 패턴", "group": "struct"}, {"slug": "06-decorator", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "데코레이터", "full": "데코레이터 (Decorator)", "subtitle": "같은 인터페이스를 유지한 채 책임을 겹겹이 덧입히기", "part": "구조 패턴", "group": "struct"}, {"slug": "07-composite", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "컴포지트", "full": "컴포지트 (Composite)", "subtitle": "부분과 전체를 같은 질문으로 다루기", "part": "구조 패턴", "group": "struct"}, {"slug": "08-facade", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "퍼사드", "full": "퍼사드 (Facade)", "subtitle": "복잡한 서브시스템 앞에 단순한 정문을 하나 두기", "part": "구조 패턴", "group": "struct"}, {"slug": "09-proxy", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "프록시", "full": "프록시 (Proxy)", "subtitle": "같은 얼굴을 한 대리인이 실제 객체로 가는 길을 통제하기", "part": "구조 패턴", "group": "struct"}, {"slug": "10-strategy", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "전략", "full": "전략 (Strategy)", "subtitle": "교체 가능한 알고리즘을 객체로, 그리고 함수로", "part": "행위 패턴", "group": "behave"}, {"slug": "11-observer", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "옵저버", "full": "옵저버 (Observer)", "subtitle": "변화를 알리는 쪽이 듣는 쪽을 모르게 하기", "part": "행위 패턴", "group": "behave"}, {"slug": "12-command", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "커맨드", "full": "커맨드 (Command)", "subtitle": "요청을 객체로 만들어 되돌리고, 묶고, 보내기", "part": "행위 패턴", "group": "behave"}, {"slug": "13-state", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "상태", "full": "상태 (State)", "subtitle": "행동이 상태에 따라 달라질 때, 분기 대신 객체를 바꾼다", "part": "행위 패턴", "group": "behave"}, {"slug": "14-template-method", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "템플릿 메서드", "full": "템플릿 메서드 (Template Method)", "subtitle": "절차의 골격은 한 곳에 고정하고, 달라지는 단계만 열어 둔다", "part": "행위 패턴", "group": "behave"}, {"slug": "15-iterator", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "반복자", "full": "반복자 (Iterator)", "subtitle": "내부 표현을 감춘 채 순서대로 꺼내기, 그리고 언어가 흡수한 패턴", "part": "행위 패턴", "group": "behave"}, {"slug": "99-summary", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "look-alikes", "title": "1. 닮은 패턴 구별하기"}, {"id": "case-study", "title": "2. 사례 연구: 로봇 창고"}, {"id": "combinations", "title": "3. 자주 쓰이는 조합"}, {"id": "principles", "title": "4. 원칙으로 되짚기"}, {"id": "python-absorption", "title": "5. 파이썬이 흡수한 패턴들"}, {"id": "smells", "title": "6. 냄새에서 후보 패턴으로"}, {"id": "anti-patterns", "title": "7. 패턴 과잉 체크리스트"}, {"id": "exercises", "title": "8. 연습문제"}], "title": "종합", "full": "종합: 패턴 비교와 조합", "subtitle": "닮은 패턴을 의도로 가르고, 변경 축만큼만 패턴을 넣기", "part": "", "group": "intro"}]};</script>
+<script>"use strict";
+/* 학생 로그인(학교 Google 계정)과 개인정보 수집·이용 동의. 학습지와 교재 사본이 같은 주소라 한 번 로그인·동의하면 두 화면이 함께 쓴다.
+   이 파일이 실린 화면(Firebase 호스팅의 학습지·교재 장)은 '학교 계정 로그인 + 현재 문구에 동의'를 마치기 전에는 쓸 수 없다:
+   전체 화면 덮개(로그인 안내 → 동의 창)가 닫히지 않는다. 동의한 학생에게는 동의 관련 화면·버튼이 더 이상 나타나지 않으며,
+   철회·초기화는 교사만 한다(교사 화면 [진도표]의 동의 현황, 서버 규칙도 학생의 삭제·변경을 막는다).
+   StudentAuth.get() 은 동의까지 마친 계정만 돌려주므로 monitor.js·textbook-monitor.js·assistant.js 는 동의 전에는 아무것도 보내지 않는다.
+   서버(firestore.rules·functions)가 다시 확인한다. 필요한 전역: FB(fb.js), core.js(el, ico, $). */
+
+/* ---------- 개인정보 수집·이용 동의 ----------
+   동의 기록은 consents/{uid}(버전·선택 항목·서버 시각). 문구를 바꾸면 VERSION 을 올린다 → 학생은 새 문구로 다시 동의한다.
+   VERSION 은 firestore.rules 의 consentVersion(), firebase/functions/config.js 의 CONSENT_VERSION 과 같아야 한다(functions 테스트가 확인). */
+const Consent = (() => {
+  const VERSION = "2026-11-06";
+  let ov = null, kind = "";
+  const hide = () => { if (ov) { ov.remove(); ov = null; kind = ""; document.body.classList.remove("cs-lock"); } };
+  const sec = (title, ...body) => el("section", { class: "cs-sec" }, el("h4", {}, title), ...body);
+  const li = (...k) => el("li", {}, ...k);
+
+  /* 로그인·확인 중·오류 안내(작은 상자) */
+  function gateBox(k) {
+    const msg = el("div", { class: "cs-msg", role: "alert" });
+    const logoutBtn = el("button", { type: "button", class: "qbtn small", onclick: () => StudentAuth.logout() }, "로그아웃");
+    const body = k === "login"
+      ? [el("p", {}, "이 화면은 학교 Google 계정(@" + FB.domain + ")으로 로그인하고 ", el("b", {}, "개인정보 수집·이용에 동의"), "한 뒤에 볼 수 있어요."),
+         el("div", { class: "cs-btns" }, el("button", { type: "button", class: "qbtn primary", onclick: async () => { msg.textContent = ""; msg.textContent = (await StudentAuth.login()) || ""; } }, ico("login"), "학교 계정으로 로그인")), msg]
+      : k === "error"
+      ? [el("p", {}, "동의 여부를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요."),
+         el("div", { class: "cs-btns" }, el("button", { type: "button", class: "qbtn primary", onclick: () => location.reload() }, ico("refresh"), "다시 시도"), logoutBtn)]
+      : [el("p", {}, "확인하는 중이에요…")];
+    return el("div", { class: "cs-box cs-gate", role: "dialog", "aria-modal": "true", "aria-labelledby": "cs-title" },
+      el("h3", { id: "cs-title" }, ico(k === "login" ? "lock" : "hourglass_top", "fill"), k === "login" ? "로그인이 필요해요" : "잠시만 기다려 주세요"), ...body);
+  }
+
+  const AI_LABEL = "AI 도우미를 쓸 때 질문·답이 기록되고 질문·사진·화면의 글이 Google(Gemini)에 전달되는 데 동의해요.";
+  const aiSection = note => sec("3. AI 도우미 이용 — 선택",
+    el("ul", {},
+      li("질문, 사진을 보냈는지(사진 파일은 저장하지 않아요), AI의 답, 질문할 때 보던 화면의 글. 주고받은 내용은 ", el("b", {}, "담당 교사가 볼 수 있게 기록"), "돼요."),
+      li("질문·사진·화면의 글은 답을 만들기 위해 ", el("b", {}, "Google(Gemini API, Google LLC, 미국)에 전달"), "돼요(국외 이전). 이름·학번·연락처 같은 개인정보는 질문에 쓰지 마세요.")),
+    el("p", { class: "cs-dim" }, note));
+
+  /* 동의 창: 필수 항목에 체크해야 시작할 수 있다. 동의하지 않으면 로그아웃되고 화면은 계속 막혀 있다. 한 번 동의하면 다시 나타나지 않는다. */
+  function agreeBox() {
+    const acct = StudentAuth.account(), msg = el("div", { class: "cs-msg", role: "alert" });
+    const req = el("input", { type: "checkbox", id: "cs-req" }), ai = el("input", { type: "checkbox", id: "cs-ai" });
+    const go = el("button", { type: "button", class: "qbtn primary cs-go" }, ico("task_alt"), "동의하고 시작하기");
+    const sync = () => { go.disabled = !req.checked; };
+    req.addEventListener("change", sync); sync();
+    go.addEventListener("click", async () => {
+      msg.textContent = ""; go.disabled = true;
+      try { await FB.saveConsent(VERSION, ai.checked); }                            // 저장되면 구독이 알려 주어 StudentAuth 가 덮개를 걷는다
+      catch (e) { msg.textContent = "저장하지 못했어요: " + FB.fbErr(e); sync(); }
+    });
+    return el("div", { class: "cs-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "cs-title" },
+      el("h3", { id: "cs-title" }, ico("verified_user", "fill"), "개인정보 수집·이용 동의"),
+      el("p", { class: "cs-lead" }, el("b", {}, "동의해야 이 화면을 볼 수 있어요. "), "아래 내용을 끝까지 읽고 선택해 주세요. 한 번 동의하면 다시 묻지 않아요.",
+        acct ? el("span", { class: "cs-acct" }, " 로그인한 계정: " + acct.email) : null),
+      el("div", { class: "cs-scroll", tabindex: "0" },
+        sec("1. 수집·이용 목적", el("p", {}, "수업 중 학습 진도 확인과 학습 지원·피드백, (선택) AI 도우미가 질문에 답하기 위해서예요.")),
+        sec("2. 수집·제공하는 개인정보 — 필수",
+          el("ul", {},
+            li(el("b", {}, "학번, 성명, 이메일"), " — 학교 Google 계정에 등록된 정보"),
+            li(el("b", {}, "학습 이력 정보"), " — 교재에서 읽은 장·절, 학습지에서 마친 문항과 지금 있던 곳, 장·절별 체류 시간, 활동 시간(입력·스크롤이 있던 시간), 마지막 활동 시각, 이 화면을 보고 있는지(다른 탭·창으로 옮겼는지)와 벗어난 횟수·시간"),
+            li(el("b", {}, "교재 코드 편집기에 학생이 단 주석·고친 코드"), " — 교재의 예제 코드와 연습문제 코드를 고치거나 주석(#)을 달면 자동 저장되고, 고친 코드 전체와 새로 쓴 줄이 서버에 저장돼요. 주석에는 이름·연락처 같은 개인정보를 쓰지 마세요."),
+            li(el("b", {}, "선생님께 보낸 질문"), " — [선생님께 질문]을 쓸 때만: 질문 글, 보낸 사진, 질문할 때 보던 화면의 제목과 고른 글. 담당 교사가 보고 답해요. AI 도우미와 달리 보낸 사진은 선생님이 볼 수 있게 저장돼요.")),
+          el("p", {}, "위 정보는 ", el("b", {}, "수업 담당 교사에게 제공"), "되어 교사 화면에 표시돼요. 그 밖의 사람이나 기관에는 제공하지 않아요."),
+          el("p", { class: "cs-dim" }, "수집하지 않는 것: 학습지에 쓴 글의 내용, 키 입력, 화면 내용, 보고 있는 주소.")),
+        aiSection("선택 항목에 동의하지 않아도 필수 항목에 동의하면 이 화면을 볼 수 있어요. 지금 동의하지 않아도 나중에 AI 도우미 창에서 [AI 도우미 이용에 동의하기]로 직접 동의할 수 있어요. 한 번 동의한 선택 항목을 철회하려면 담당 교사에게 요청해야 해요."),
+        sec("4. 보유·이용 기간", el("p", {}, "이 과목의 수업이 끝나면 담당 교사가 지체 없이 삭제해요.")),
+        sec("5. 동의하지 않을 권리와 철회",
+          el("ul", {},
+            li("동의하지 않을 수 있어요. 다만 동의하지 않으면 이 화면(교재·학습지)을 볼 수 없어요."),
+            li("동의한 뒤에 철회하거나 삭제를 원하면 담당 교사에게 요청해요. 교사가 동의를 초기화하면 새로 모으는 것이 멈추고 다시 동의해야 해요."))),
+        el("p", { class: "cs-dim" }, `문구 버전 ${VERSION}`)),
+      el("label", { class: "cs-ck", for: "cs-req" }, req, el("span", {}, el("b", { class: "cs-tag" }, "필수"), " 위 개인정보(학번, 성명, 이메일, 학습 이력 정보)를 수집·이용하고 수업 담당 교사에게 제공하는 데 동의해요.")),
+      el("label", { class: "cs-ck", for: "cs-ai" }, ai, el("span", {}, el("b", { class: "cs-tag opt" }, "선택"), " " + AI_LABEL)),
+      msg,
+      el("div", { class: "cs-btns" }, go, el("span", { class: "grow" }),
+        el("button", { type: "button", class: "qbtn small", onclick: () => StudentAuth.logout() }, "동의하지 않아요(로그아웃)")));
+  }
+
+  /* 덮개를 k 모양으로 보인다: "loading" | "login" | "error" | "agree". 같은 모양이 이미 떠 있으면 그대로 둔다(체크 상태가 지워지지 않게). */
+  function show(k) {
+    if (ov && kind === k) return;
+    const box = k === "agree" ? agreeBox() : gateBox(k);
+    if (!ov) { ov = el("div", { class: "cs-overlay" }); document.body.append(ov); document.body.classList.add("cs-lock"); }
+    ov.replaceChildren(box); kind = k;
+    const f = box.querySelector ? box.querySelector("input,button") : null; if (f && f.focus) f.focus();
+  }
+
+  /* 필수 동의만 한 학생이 나중에 AI 도우미(선택 항목)에만 따로 동의하는 창. 동의(false → true)만 학생이 직접 할 수 있고, 철회는 교사만 한다(서버 규칙). 화면을 막지 않으며 [취소]·ESC·바깥 클릭으로 닫는다. */
+  let opt = null;
+  const closeOpt = () => { if (opt) { document.removeEventListener("keydown", opt.esc); opt.ov.remove(); opt = null; } };
+  function optIn() {
+    if (opt || !StudentAuth.get() || StudentAuth.aiOk()) return;
+    const msg = el("div", { class: "cs-msg", role: "alert" }), ck = el("input", { type: "checkbox", id: "cs-opt-ai" });
+    const go = el("button", { type: "button", class: "qbtn primary cs-go", disabled: true }, ico("task_alt"), "동의하기");
+    ck.addEventListener("change", () => { go.disabled = !ck.checked; });
+    go.addEventListener("click", async () => {
+      msg.textContent = ""; go.disabled = true;
+      try { await FB.saveConsent(VERSION, true); closeOpt(); }                       // 저장되면 구독이 알려 주어 AI 도우미 안내가 바뀐다
+      catch (e) { msg.textContent = "저장하지 못했어요: " + FB.fbErr(e); go.disabled = !ck.checked; }
+    });
+    const box = el("div", { class: "cs-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "cs-opt-title", onclick: e => e.stopPropagation() },
+      el("h3", { id: "cs-opt-title" }, ico("verified_user", "fill"), "AI 도우미 이용 동의(선택)"),
+      el("div", { class: "cs-scroll", tabindex: "0" }, aiSection("동의하지 않아도 교재·학습지는 계속 볼 수 있어요. 한 번 동의한 뒤에 철회하려면 담당 교사에게 요청해야 해요.")),
+      el("label", { class: "cs-ck", for: "cs-opt-ai" }, ck, el("span", {}, el("b", { class: "cs-tag opt" }, "선택"), " " + AI_LABEL)),
+      msg, el("div", { class: "cs-btns" }, go, el("span", { class: "grow" }), el("button", { type: "button", class: "qbtn small", onclick: closeOpt }, "취소")));
+    const ov2 = el("div", { class: "cs-overlay", onclick: closeOpt }, box), esc = e => { if (e.key === "Escape") closeOpt(); };
+    opt = { ov: ov2, esc }; document.addEventListener("keydown", esc); document.body.append(ov2); ck.focus();
+  }
+  return { VERSION, show, hide, kind: () => kind, optIn };
+})();
+
+const StudentAuth = (() => {
+  /* acct: 로그인한 학교 계정, consent: 내 동의 문서(undefined = 아직 모름·읽기 실패, null = 없음). get() 은 acct 와 현재 버전의 동의가 모두 있어야 계정을 돌려준다.
+     ready: 로그인 상태를 처음 확인했는가, consentErr: 동의 문서를 읽지 못했는가(덮개에 다시 시도를 보인다). */
+  let acct = null, consent = undefined, consentErr = false, ready = false, unwatch = null, lastSig = ""; const subs = [];
+  const mine = u => (u && !u.isAnonymous && (u.email || "").toLowerCase().endsWith("@" + FB.domain)) ? u : null;
+  const consentOk = c => !!(c && c.version === Consent.VERSION);
+  const effective = () => (acct && consentOk(consent)) ? acct : null;
+  /* 덮개를 상태에 맞추고, 상태가 바뀌었으면(계정·동의 여부·선택 항목) 구독자에게 알린다. */
+  function sync() {
+    if (!ready) Consent.show("loading");
+    else if (!acct) Consent.show("login");
+    else if (consent === undefined) Consent.show(consentErr ? "error" : "loading");
+    else if (!consentOk(consent)) Consent.show("agree");        // 동의한 적 없음·교사가 초기화·문구 버전이 바뀜
+    else Consent.hide();
+    const sig = [acct && acct.uid, consentOk(consent), !!(consent && consent.ai)].join("|");
+    if (sig === lastSig) return; lastSig = sig;
+    subs.forEach(f => { try { f(effective()); } catch (e) {} });
+  }
+  function setAcct(u) {
+    const next = mine(u), changed = (next && next.uid) !== (acct && acct.uid);
+    acct = next; ready = true;
+    if (changed) {
+      consent = undefined; consentErr = false; if (unwatch) { unwatch(); unwatch = null; }
+      if (acct) { const uid = acct.uid;
+        FB.watchMyConsent(uid, c => { if (acct && acct.uid === uid) { consentErr = c === undefined; consent = c; sync(); } })
+          .then(f => { if (acct && acct.uid === uid && !unwatch) unwatch = f; else f(); }).catch(() => { if (acct && acct.uid === uid) { consentErr = true; sync(); } }); }
+    }
+    sync();
+  }
+  async function init() {
+    sync();                                                        // 로그인 상태를 알기 전에도 화면을 먼저 가린다
+    try { setAcct(await FB.currentUser()); } catch (e) { setAcct(null); }
+    FB.onAuth(u => setAcct(u)).catch(() => {});
+  }
+  /* 로그인 창을 띄운다. 학교 계정이 아니면 바로 로그아웃하고 이유를 돌려준다. 성공하면 null, 실패하면 안내 문장. 동의가 없으면 로그인 직후 동의 창이 뜬다. */
+  async function login() {
+    try {
+      const r = await FB.signIn();
+      if (!mine(r.user)) { await FB.signOut(); return `학교 계정(@${FB.domain})으로 로그인해 주세요.`; }
+      return null;
+    } catch (e) {
+      if (/popup-closed|cancelled|popup_closed/.test(e.code || "")) return null;
+      return /popup-blocked/.test(e.code || "") ? "로그인 창이 막혔어요. 브라우저의 팝업 허용을 켜 주세요." : "로그인하지 못했어요: " + FB.fbErr(e);
+    }
+  }
+  /* 계정(uid)별 저장소 키(읽은 절·활동 시간). 로그인 전에는 "-anon" */
+  const key = base => base + "-" + (acct ? acct.uid : "anon");
+  return { init, login, logout: () => FB.signOut(), get: effective, key, onChange: f => subs.push(f),
+           account: () => acct,                                         // 로그인한 계정(동의 전이어도)
+           aiOk: () => !!(effective() && consent && consent.ai === true),
+           optInAi: () => Consent.optIn() };                              // AI 도우미(선택 항목)에만 나중에 동의하는 창   // AI 도우미(선택 항목)에 동의했는가
+})();
+
+/* 이 화면을 보고 있는지(탭 가림·창 포커스). 브라우저가 알려 주는 두 신호만 쓴다:
+     hidden = 다른 탭으로 옮겼거나 창을 최소화해 이 탭이 가려짐(visibilitychange),
+     blur   = 이 탭은 보이지만 다른 창·프로그램을 눌러 포커스를 잃음(blur),
+     on     = 보이고 포커스도 있음.
+   무엇을 보고 있는지(주소·제목·내용)는 브라우저가 알려 주지 않으므로 수집하지 않는다.
+   전달: 지금 상태(view)와 그 상태가 된 시각(viewAt), 이탈 횟수(leaves = on 에서 벗어난 횟수), 이탈한 시간 합계(awayMs).
+   횟수·시간은 이 브라우저의 localStorage 에 계정(uid)별로 쌓는다. 학생 안내 줄의 문구는 이 목록과 같게 유지한다. */
+const FocusTrack = (() => {
+  const now = () => Date.now();
+  const compute = () => document.visibilityState === "hidden" ? "hidden" : (document.hasFocus() ? "on" : "blur");
+  const K = () => StudentAuth.key("dp-inquiry-student-focus");
+  let state = compute(), since = now(), leaves = 0, awayMs = 0, awaySince = state === "on" ? 0 : now(); const subs = [];
+  function load() {
+    let d = {}; try { d = JSON.parse(lsGet(K()) || "{}"); } catch (e) {}
+    leaves = Number(d.leaves) || 0; awayMs = Number(d.awayMs) || 0;
+  }
+  const save = () => lsSet(K(), JSON.stringify({ leaves, awayMs: Math.round(awayMs) }));
+  function update() {
+    const next = compute(); if (next === state) return;
+    const t = now();
+    if (state === "on") { leaves++; awaySince = t; }                                    // 이 화면에서 벗어남
+    else if (next === "on") { awayMs += t - awaySince; awaySince = 0; }                // 돌아옴
+    state = next; since = t; save(); subs.forEach(f => { try { f(state); } catch (e) {} });
+  }
+  ["visibilitychange", "blur", "focus"].forEach(ev => (ev === "visibilitychange" ? document : window).addEventListener(ev, update));
+  StudentAuth.onChange(() => { load(); });
+  /* 서버로 보낼 값(벗어나 있는 중이면 그 시간도 합계에 더한다) */
+  const snapshot = () => ({ view: state, viewAt: since, leaves, awayMs: Math.round(awayMs + (state !== "on" && awaySince ? now() - awaySince : 0)) });
+  return { snapshot, onChange: f => subs.push(f) };
+})();
+</script>
+<script>"use strict";
+/* 학생 AI 도우미(학습지·호스팅 교재 공용). 오른쪽 아래 아이콘을 누르면 대화창이 열린다.
+   질문은 글 또는 사진, 답은 글. 학생이 지금 보고 있는 화면(교재의 절·학습지의 문항)과 드래그해 고른 글을 함께 보낸다.
+   교사가 켜 둔 동안(config/assistant.on)에만 아이콘이 보이고, 학교 Google 계정으로 로그인해야 쓸 수 있다.
+   질문과 답은 서버에 기록되어 선생님이 볼 수 있고, 학생은 기록을 지울 수 없다. 화면의 대화창은 [새 대화]로 비울 수 있지만 서버 기록은 그대로다.
+   질문은 학생별·장별로 횟수가 정해져 있다(기본 40번, 선생님이 학생별로 가감). 호스트가 getContext 의 chapter(교재 장 slug 또는 week1~5)를 주면 그 장의 남은 횟수를 보여 준다.
+   필요한 전역: el, ico, $, FB(fb.js), StudentAuth(student-auth.js). 호스트가 getContext() => {kind, title, text, selection} 를 준다. */
+const Assistant = (() => {
+  const MAX_SIDE = 1280, QUALITY = 0.82, MAX_BYTES = 1_300_000;
+  let enabled = false, getContext = () => ({}), fab = null, panel = null, log = null, cp = null, ctxChip = null, leftEl = null;
+  let busy = false, history = [], started = false, quotaFor = null, hist = null, histList = null, histBefore = 0;
+
+  /* ---------- 사진: 크기를 줄여 JPEG 으로(전송량·비용 절약) ---------- */
+  /* sides: 시도할 가로세로 상한(앞에서부터), maxBytes: 이 크기 아래로 줄어들 때까지 화질을 낮춘다. AI 도우미는 한 번(1280px, 1.3MB), 선생님께 묻기는 문서 한도 때문에 더 작게 줄인다. */
+  async function shrink(file, maxBytes, sides) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("JPG·PNG·WebP 사진만 보낼 수 있어요.");
+    const bmp = await createImageBitmap(file), max = maxBytes || MAX_BYTES; let url = "";
+    for (const side of (sides || [MAX_SIDE])) {
+      const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      let q = QUALITY; url = c.toDataURL("image/jpeg", q);
+      while (url.length * 3 / 4 > max && q > 0.4) { q -= 0.15; url = c.toDataURL("image/jpeg", q); }
+      if (url.length * 3 / 4 <= max) break;
+    }
+    if (url.length * 3 / 4 > max) throw new Error("사진이 너무 커요. 더 작은 사진을 보내 주세요.");
+    return { mime: "image/jpeg", data: url.split(",")[1], url };
+  }
+  /* 붙여넣기·끌어다 놓기로 들어온 데이터에서 이미지 파일을 찾는다(스크린샷은 files 가 아니라 items 로만 오는 브라우저가 있다) */
+  function imageFrom(dt) {
+    if (!dt) return null;
+    const f = [...(dt.files || [])].find(x => /^image\//.test(x.type)); if (f) return f;
+    const it = [...(dt.items || [])].find(x => x.kind === "file" && /^image\//.test(x.type)); return it ? it.getAsFile() : null;
+  }
+
+  /* ---------- 글·사진 입력란: AI 도우미와 선생님께 묻기가 같은 방식으로 쓴다 ----------
+     o = {placeholder, onSend(): 보내기(Enter·버튼), onError(msg): 사진 오류 안내, maxBytes?, sides?}
+     돌려주는 것: input(글 입력란), row(입력 줄), hint(사진 안내 줄), preview(첨부 미리보기), image(첨부한 사진 또는 null), setImage, setBusy, grow, wire(panel: 붙여넣기·끌어다 놓기 연결) */
+  function composer(o) {
+    let image = null;
+    const grow = () => { input.style.height = "auto"; input.style.height = Math.max(96, Math.min(180, input.scrollHeight)) + "px"; };      // 늘 여러 줄(최소 4줄)이 보이고, 길어지면 6~7줄까지 자란다
+    const input = el("textarea", { class: "ai-in", rows: 4, placeholder: o.placeholder, "aria-label": "질문 입력",
+      oninput: grow, onkeydown: e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); o.onSend(); } } });
+    const preview = el("div", { class: "ai-prev", hidden: true });
+    const setImage = im => {
+      image = im; preview.replaceChildren();
+      if (im) preview.append(el("img", { src: im.url, alt: "첨부한 사진" }), el("button", { type: "button", class: "ai-x", "aria-label": "사진 빼기", onclick: () => setImage(null) }, ico("close")));
+      preview.hidden = !im;
+    };
+    const pick = async file => {
+      if (!file) return;
+      try { setImage(await shrink(file, o.maxBytes, o.sides)); input.focus(); } catch (e) { o.onError(e.message || "사진을 불러오지 못했어요."); }
+    };
+    /* [붙여넣기] 버튼: 클립보드에 있는 이미지를 읽는다(브라우저가 허용할 때). 막히면 Ctrl/⌘+V 로 붙여넣는 방법을 알려 준다. */
+    const pasteFromClipboard = async () => {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const it of items) { const t = it.types.find(x => /^image\//.test(x)); if (t) { await pick(new File([await it.getType(t)], "clipboard", { type: t })); return; } }
+        o.onError("클립보드에 이미지가 없어요. 이미지를 먼저 복사해 주세요(화면 캡처: Windows Win+Shift+S, Mac Cmd+Shift+Ctrl+4).");
+      } catch (e) { o.onError("브라우저가 클립보드 읽기를 막았어요. 이미지를 복사한 뒤 입력란을 누르고 Ctrl+V(Mac은 Cmd+V)로 붙여넣어 보세요."); }
+    };
+    const file = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", hidden: true, onchange: e => { pick(e.target.files[0]); e.target.value = ""; } });
+    const attach = el("button", { type: "button", class: "ai-ico", "aria-label": "사진 파일 첨부", title: "사진 파일 첨부", onclick: () => file.click() }, ico("add_photo_alternate"));
+    const pasteBtn = el("button", { type: "button", class: "ai-ico", "aria-label": "클립보드의 이미지 붙여넣기", title: "클립보드의 이미지 붙여넣기", onclick: pasteFromClipboard }, ico("content_paste"));
+    const send = el("button", { type: "button", class: "ai-send", "aria-label": "보내기", title: "보내기", onclick: o.onSend }, ico("send"));
+    const row = el("div", { class: "ai-row" }, el("span", { class: "ai-tools" }, attach, pasteBtn), input, send, file);
+    const hint = el("p", { class: "ai-hint" }, ico("image"), "사진: 이미지를 복사한 뒤 이 창에서 Ctrl+V(Mac은 Cmd+V), [붙여넣기] 버튼, 또는 끌어다 놓기로 올려요.");
+    /* 창 어디에서든 이미지를 붙여넣거나(Ctrl/Cmd+V) 끌어다 놓을 수 있다 */
+    const wire = panel => {
+      panel.addEventListener("paste", e => { const f = imageFrom(e.clipboardData); if (f) { e.preventDefault(); pick(f); } });
+      panel.addEventListener("dragover", e => { if ([...(e.dataTransfer ? e.dataTransfer.types : [])].includes("Files")) { e.preventDefault(); panel.classList.add("drop"); } });
+      panel.addEventListener("dragleave", e => { if (e.target === panel) panel.classList.remove("drop"); });
+      panel.addEventListener("drop", e => { const f = imageFrom(e.dataTransfer); panel.classList.remove("drop"); if (f) { e.preventDefault(); pick(f); } });
+    };
+    return { input, row, hint, preview, grow, setImage, wire, get image() { return image; }, setBusy: b => { send.disabled = b; input.disabled = b; } };
+  }
+  /* 오른쪽 아래 아이콘 묶음(선생님께 묻기가 위, AI 도우미가 아래). 처음 부르는 쪽이 만든다. */
+  function dock() {
+    let d = document.getElementById("fab-dock");
+    if (!d) { d = el("div", { id: "fab-dock", class: "fab-dock" }); document.body.append(d); }
+    return d;
+  }
+  /* 두 대화창은 같은 자리에 뜨므로 하나가 열리면 다른 하나는 닫는다 */
+  const announceOpen = who => document.dispatchEvent(new CustomEvent("dp-panel-open", { detail: who }));
+
+  /* ---------- 대화 ---------- */
+  function addMsg(who, text, img) {
+    const m = el("div", { class: "ai-msg " + who });
+    if (img) m.append(el("img", { src: img, alt: "보낸 사진", onload: toEnd }));
+    if (text) m.append(el("div", { class: "ai-txt" }, text));           // textContent 로만 넣는다(HTML 해석 없음)
+    log.append(m); toEnd(); return m;
+  }
+  /* 맨 아래(가장 최근 대화)로 이동. 사진이 늦게 불러와져 높이가 바뀌어도 따라간다 */
+  function toEnd() { if (!log) return; log.scrollTop = log.scrollHeight; requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; }); }
+  function toggleNote(force) {
+    const n = document.getElementById("ai-note"), b = document.getElementById("ai-info-btn"); if (!n || !b) return;
+    const show = typeof force === "boolean" ? force : n.hidden; n.hidden = !show; b.setAttribute("aria-expanded", String(show));
+  }
+  /* ---------- 이전 대화 보기(목록 아이콘): 서버에 기록된 내 지난 질문·답을 최신부터 보여 준다 ---------- */
+  const fmtAt = ms => { const d = new Date(ms), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}.${z(d.getMonth() + 1)}.${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+  function toggleHist(force) {
+    if (!hist) return;
+    const show = typeof force === "boolean" ? force : hist.hidden; hist.hidden = !show;
+    const b = document.getElementById("ai-hist-btn"); if (b) b.setAttribute("aria-expanded", String(show));
+    if (show) { toggleNote(false); loadHist(true); }
+  }
+  async function loadHist(first) {
+    if (first) { histList.replaceChildren(el("p", { class: "ai-hist-empty" }, "불러오는 중…")); histBefore = 0; }
+    if (!StudentAuth.get()) { histList.replaceChildren(el("p", { class: "ai-hist-empty" }, "학교 Google 계정으로 로그인하면 지난 대화를 볼 수 있어요.")); return; }
+    try {
+      const r = await FB.myChatHistory(histBefore);
+      if (first) histList.replaceChildren();
+      histList.querySelector(".ai-hist-more")?.remove();
+      if (first && !r.rows.length) { histList.append(el("p", { class: "ai-hist-empty" }, "아직 지난 대화가 없어요.")); return; }
+      r.rows.forEach(x => {
+        histList.append(el("article", { class: "ai-hist-item" },
+          el("div", { class: "ai-hist-meta" }, fmtAt(x.at) + (x.where ? " · " + x.where : "")),
+          el("div", { class: "ai-msg me" }, el("div", { class: "ai-txt" }, (x.question || "") + (x.hasImage ? "\n(사진을 함께 보냈어요)" : ""))),
+          el("div", { class: "ai-msg bot" + (x.refused ? " refused" : x.failed ? " err" : "") }, el("div", { class: "ai-txt" }, x.reply || (x.failed ? "답을 받지 못한 질문이에요." : "")))));
+        histBefore = x.at;
+      });
+      if (r.more) histList.append(el("button", { type: "button", class: "qbtn ai-hist-more", onclick: () => loadHist(false) }, "더 오래된 대화 보기"));
+    } catch (e) { histList.replaceChildren(el("p", { class: "ai-hist-empty" }, "지난 대화를 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요.")); }
+  }
+  function welcome() {
+    log.replaceChildren(); history = [];
+    addMsg("bot", "안녕하세요! 지금 보고 있는 화면에 대해 궁금한 것을 물어보세요. 글로 묻거나 사진(오류 화면, 필기)을 보낼 수 있어요.\n탐구 학습지 문항은 정답을 바로 알려 주지 않고, 생각할 단서를 드려요.\n질문 횟수는 장(주차)마다 따로 세요. 아래에서 이 장에 남은 횟수를 볼 수 있어요.\n선생님께 직접 묻고 싶을 때는 이 아이콘 바로 위의 [선생님께 질문]을 눌러요.");
+  }
+  function refreshCtx() {
+    const c = getContext() || {};
+    ctxChip.replaceChildren(ico("visibility"), `AI가 보는 화면: ${c.title || "현재 화면"}${c.selection ? " · 선택한 글 포함" : ""}`);
+    loadQuota(false);
+  }
+  /* 이 장에서 남은 질문 수. 장이 바뀌었을 때만 서버에 묻는다(화면을 옮기며 계속 묻지 않는다). */
+  const showLeft = q => { leftEl.textContent = `${q.chapterTitle || "이 화면"} · 남은 질문 ${q.left}번 (이 장 ${q.limit}번까지)`; };
+  async function loadQuota(force) {
+    const ch = (getContext() || {}).chapter || "";
+    if (!StudentAuth.get() || (!force && ch === quotaFor)) return;
+    quotaFor = ch;
+    try { showLeft(await FB.assistantQuota(ch)); } catch (e) { leftEl.textContent = ""; }
+  }
+  function setBusy(b) { busy = b; cp.setBusy(b); }
+  async function ask() {
+    if (busy) return;
+    const q = cp.input.value.trim(); if (!q && !cp.image) return;
+    if (!StudentAuth.get()) { addMsg("err", "먼저 아래 버튼으로 학교 Google 계정에 로그인해 주세요."); return; }
+    if (!StudentAuth.aiOk()) { addMsg("err", "개인정보 동의에서 ‘AI 도우미 이용(선택)’에 동의하지 않아 쓸 수 없어요. 쓰려면 아래 [AI 도우미 이용에 동의하기]를 눌러 주세요."); return; }
+    const ctx = getContext() || {}, im = cp.image;
+    addMsg("me", q || "(사진)", im && im.url); cp.input.value = ""; cp.grow(); cp.setImage(null);
+    const wait = addMsg("bot wait", "생각하는 중…"); setBusy(true);
+    try {
+      const r = await FB.askAssistant({ question: q, image: im ? { mime: im.mime, data: im.data } : null, context: ctx, history });
+      wait.remove(); addMsg(r.refused ? "bot refused" : "bot", r.reply);
+      if (!r.refused) { history.push({ role: "user", text: q || "(사진)" }, { role: "model", text: r.reply }); history = history.slice(-6); }      // 범위 밖 질문은 대화 기록에 남기지 않는다
+      quotaFor = ctx.chapter || ""; showLeft(r);
+    } catch (e) {
+      wait.remove();
+      const m = String(e.message || "");
+      if (/resource-exhausted/.test(e.code) && /번을 모두|쓸 수 없어요/.test(m)) quotaFor = null;        // 한도에 걸렸다: 다음에 화면을 볼 때 남은 횟수를 다시 읽는다
+      addMsg("err", /resource-exhausted|너무 빨라|번까지|unavailable/.test(e.code + m) ? m.replace(/^.*?: /, "") : /failed-precondition/.test(e.code) && /동의/.test(m) ? m.replace(/^.*?: /, "") : /failed-precondition/.test(e.code) ? "지금은 AI 도우미를 쓸 수 없어요. 선생님이 켜 주면 쓸 수 있어요."
+        : /permission|unauth/.test(e.code) ? "학교 Google 계정으로 로그인해야 해요." : "답을 받지 못했어요. 잠시 뒤에 다시 시도해 주세요.");
+    }
+    setBusy(false); cp.input.focus();
+  }
+
+  /* ---------- 화면 ---------- */
+  function build() {
+    fab = el("button", { type: "button", class: "ai-fab", "aria-label": "AI 도우미 열기", title: "AI 도우미", hidden: true, onclick: toggle }, ico("smart_toy", "fill"));
+    log = el("div", { class: "ai-log", role: "log", "aria-live": "polite" });
+    cp = composer({ placeholder: "궁금한 것을 물어보세요.\n(Enter: 보내기 · Shift+Enter: 줄바꿈)", onSend: ask, onError: m => addMsg("err", m) });
+    ctxChip = el("div", { class: "ai-ctx" }); leftEl = el("span", { class: "ai-left" });
+    const login = el("div", { class: "ai-login", hidden: true }, "학교 Google 계정으로 로그인하면 쓸 수 있어요. ",
+      el("button", { type: "button", class: "qbtn", onclick: async () => { const m = await StudentAuth.login(); if (m) addMsg("err", m); } }, ico("login"), "로그인"));
+    /* 개인정보 동의 때 ‘AI 도우미 이용(선택)’에 동의하지 않은 학생에게는 쓸 수 없는 이유를 안내한다(바꾸려면 교사가 동의를 초기화한다) */
+    const needAi = el("div", { class: "ai-login", hidden: true }, "개인정보 동의에서 ‘AI 도우미 이용(선택)’에 동의하지 않아 AI 도우미를 쓸 수 없어요. 쓰고 싶다면 직접 동의할 수 있어요. ",
+      el("button", { type: "button", class: "qbtn", onclick: () => StudentAuth.optInAi() }, ico("verified_user"), "AI 도우미 이용에 동의하기"));
+    const syncLogin = () => { login.hidden = !!StudentAuth.get(); needAi.hidden = !(StudentAuth.get() && !StudentAuth.aiOk()); };
+    StudentAuth.onChange(() => { syncLogin(); quotaFor = null; if (panel && !panel.hidden) loadQuota(true); }); syncLogin();
+    histList = el("div", { class: "ai-hist-list" });
+    hist = el("div", { class: "ai-hist", hidden: true }, el("div", { class: "ai-hist-bar" }, el("b", {}, "이전 대화"), el("button", { type: "button", class: "qbtn", onclick: () => toggleHist(false) }, "대화로 돌아가기")), histList);
+    panel = el("section", { class: "ai-panel", role: "dialog", "aria-label": "AI 도우미", hidden: true },
+      el("header", {}, el("b", {}, ico("smart_toy", "fill"), "AI 도우미"),
+        el("span", { class: "ai-hbtn" },
+          el("button", { type: "button", class: "ai-ico", id: "ai-hist-btn", "aria-label": "이전 대화 보기", "aria-expanded": "false", title: "이전 대화 보기", onclick: () => toggleHist() }, ico("list")),
+          el("button", { type: "button", class: "ai-ico", id: "ai-info-btn", "aria-label": "이용 안내 보기", "aria-expanded": "false", title: "이용 안내", onclick: () => { toggleHist(false); toggleNote(); } }, ico("info")),
+          el("button", { type: "button", class: "ai-ico", "aria-label": "새 대화 시작", title: "새 대화 시작 (화면만 비워요. 지난 질문과 답은 선생님이 볼 수 있도록 기록되어 남아요)", onclick: welcome }, ico("add_comment")),
+          el("button", { type: "button", class: "ai-ico", "aria-label": "닫기", title: "닫기", onclick: toggle }, ico("close"))),
+        el("p", { class: "ai-note", id: "ai-note", hidden: true }, "질문과 사진, 지금 보는 화면의 글이 AI(Google Gemini)로 전달돼요. 주고받은 질문과 AI의 답은 선생님이 볼 수 있도록 기록돼요(사진 파일은 저장하지 않아요. 개인정보 동의의 선택 항목에 동의한 경우에만 쓸 수 있어요). 이름·학번·연락처 같은 개인정보는 쓰지 마세요. AI의 답은 틀릴 수 있으니 교재와 함께 확인하세요.")),
+      hist, log, login, needAi, ctxChip, cp.preview, cp.row, cp.hint, leftEl);
+    cp.wire(panel);
+    document.body.append(panel); dock().append(fab);
+    document.addEventListener("dp-panel-open", e => { if (e.detail !== "ai" && !panel.hidden) toggle(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) toggle(); });
+    welcome();
+  }
+  function toggle() {
+    const open = panel.hidden; panel.hidden = !open; fab.setAttribute("aria-expanded", String(open));
+    if (open) { announceOpen("ai"); refreshCtx(); cp.input.focus({ preventScroll: true }); toEnd(); }
+    else { toggleNote(false); toggleHist(false); if (document.activeElement && panel.contains(document.activeElement)) fab.focus(); }
+  }
+  function show() { if (fab) { fab.hidden = !enabled; if (!enabled && !panel.hidden) toggle(); } }
+
+  /* 호스트가 화면 맥락을 만들 때 쓰는 도구 */
+  /* 노드의 글을 읽기 좋은 글로: 줄 번호·실행 결과·버튼·그림은 빼고, 화면 밖에 복제해 줄바꿈이 살아 있는 innerText 로 읽는다(visibility:hidden 이면 innerText 가 비므로 화면 밖으로만 치운다). */
+  function readable(node, max) {
+    const c = node.cloneNode(true);
+    c.querySelectorAll(".pr-gutter, .pr-out, .pr-bar, .pr-hl, .copy, button, svg, script, style, textarea, input, select, .ms").forEach(n => n.remove());
+    const box = el("div", { style: "position:absolute;left:-99999px;top:0;width:700px;pointer-events:none" }); box.append(c); document.body.append(box);
+    const t = (box.innerText || "").replace(/\n{3,}/g, "\n\n").trim(); box.remove(); return t.slice(0, max);
+  }
+  /* 학생이 드래그해 고른 글(대화창 안에서 고른 것은 뺀다) */
+  function selectedText() {
+    const s = window.getSelection(); if (!s || s.isCollapsed) return "";
+    const n = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+    if (n && n.closest && n.closest(".ai-panel")) return "";
+    return String(s).trim().slice(0, 1500);
+  }
+  /* 화면 가운데에 가장 가까운(가운데를 지나면 0) 요소 */
+  function nearestMid(nodes) {
+    const mid = innerHeight / 2; let best = null, bd = Infinity;
+    nodes.forEach(x => { const r = x.getBoundingClientRect(); const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid)); if (d < bd) { bd = d; best = x; } });
+    return best;
+  }
+
+  /* o = {getContext}. 교사가 켠 동안만 아이콘을 보인다. */
+  function init(o) {
+    if (started || typeof FB === "undefined") return; started = true;
+    getContext = o.getContext; build();
+    if (typeof AskTeacher !== "undefined") AskTeacher.init(o);          // 선생님께 묻기(같은 화면 맥락을 쓴다)
+    setInterval(() => { if (!panel.hidden) refreshCtx(); }, 1500);                // 화면을 옮기거나 글을 고르면 안내가 따라간다
+    FB.watchAssistant(s => { enabled = !!(s && s.on); show(); }).catch(() => {});
+  }
+  return { init, readable, selectedText, nearestMid, composer, dock, announceOpen };
+})();
+</script>
+<script>"use strict";
+/* 학생 '선생님께 질문'(학습지·호스팅 교재 공용). AI 도우미 아이콘 바로 위에 아이콘이 있고, 누르면 AI 도우미와 같은 모양의 대화창이 열린다.
+   입력 방식은 AI 도우미와 같다(글·사진 첨부·붙여넣기·끌어다 놓기, Enter 로 보내기) — Assistant.composer 를 그대로 쓴다.
+   AI 도우미와 달리 답은 AI 가 아니라 선생님이 쓴다. 질문 개수에는 제한이 없고, 선생님이 답하면 이 창에 실시간으로 나타나며 아이콘에 새 답변 수 배지가 뜬다.
+   서버에는 질문·사진·지금 보던 화면의 제목·고른 글이 선생님이 볼 수 있도록 저장된다. 선생님이 AI 추천 답변을 쓰면(AI 선택 동의를 한 학생만) 질문이 AI(Google Gemini)로 전달될 수 있다.
+   필요한 전역: el, ico, FB(fb.js), StudentAuth(student-auth.js), Assistant(assistant.js, init 에서 이 모듈을 함께 시작한다). 호스트의 getContext() => {kind, chapter, title, selection} 를 AI 도우미와 같이 쓴다. */
+const AskTeacher = (() => {
+  const MAX_BYTES = 500_000, SIDES = [1280, 1024, 800];       // 사진은 문서에 저장되므로(문서 1MiB 한도) AI 도우미보다 작게 줄인다
+  let getContext = () => ({}), fab = null, badge = null, panel = null, log = null, cp = null, ctxChip = null, loginBox = null;
+  let started = false, busy = false, uid = null, thread = null, msgs = [], unThread = null, unMsgs = null, marking = false, msgErr = "", pending = null;
+
+  const fmt = t => { const d = t && t.toMillis ? new Date(t.toMillis()) : null; if (!d) return ""; const p = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const unread = () => (thread && Number(thread.studentUnread)) || 0;
+
+  /* ---------- 대화 그리기 ---------- */
+  function bubble(m) {
+    if (m.from === "teacher") return el("div", { class: "ai-msg teacher" }, el("div", { class: "ask-who" }, ico("school", "fill"), "선생님", el("span", {}, fmt(m.at))), el("div", { class: "ai-txt" }, m.text));
+    const b = el("div", { class: "ai-msg me" });
+    if (m.image && m.image.data) b.append(el("img", { src: `data:${m.image.mime};base64,${m.image.data}`, alt: "보낸 사진" }));
+    else if (m.hasImage) b.append(el("div", { class: "ask-noimg" }, "(사진)"));
+    if (m.text) b.append(el("div", { class: "ai-txt" }, m.text));
+    b.append(el("div", { class: "ask-time" }, fmt(m.at)));
+    return b;
+  }
+  function paint() {
+    const kids = [el("div", { class: "ai-msg bot" }, el("div", { class: "ai-txt" }, "선생님께 궁금한 것을 보내세요. 글로 묻거나 사진(오류 화면, 필기)을 보낼 수 있어요.\n선생님이 확인하면 이 창에 답이 나타나고, 아이콘에 새 답변 표시가 떠요. 바로 답하지 못할 수 있으니 기다리는 동안 AI 도우미에게 먼저 물어봐도 좋아요.\n질문 개수에는 제한이 없어요."))];
+    if (msgErr) kids.push(el("div", { class: "ai-msg err" }, msgErr));
+    msgs.forEach(m => kids.push(bubble(m)));
+    if (pending) kids.push(pending);
+    log.replaceChildren(...kids); log.scrollTop = log.scrollHeight;
+  }
+  function paintBadge() {
+    const n = unread();
+    badge.hidden = !n; badge.textContent = n > 9 ? "9+" : String(n);
+    fab.setAttribute("aria-label", n ? `선생님께 질문 열기 (새 답변 ${n}건)` : "선생님께 질문 열기");
+    fab.title = n ? `선생님께 질문 — 새 답변 ${n}건` : "선생님께 질문";
+  }
+  function refreshCtx() {
+    const c = getContext() || {};
+    ctxChip.replaceChildren(ico("visibility"), `선생님이 보게 되는 화면: ${c.title || "현재 화면"}${c.selection ? " · 선택한 글 포함" : ""}`);
+  }
+
+  /* ---------- 서버와 연결: 로그인(·동의)한 학생의 대화를 실시간으로 읽는다 ---------- */
+  function stop() { [unThread, unMsgs].forEach(f => { try { f && f(); } catch (e) {} }); unThread = unMsgs = null; }
+  function syncUser() {
+    const u = StudentAuth.get(), next = u ? u.uid : null;
+    loginBox.hidden = !!u;
+    if (next === uid) return;
+    stop(); uid = next; thread = null; msgs = []; msgErr = ""; pending = null; marking = false;
+    paintBadge(); paint();
+    if (!uid) return;
+    const me = uid;
+    FB.watchMyThread(me, t => { if (uid !== me) return; thread = t || null; paintBadge(); markReadIfOpen(); }).then(f => { if (uid === me && !unThread) unThread = f; else f(); }).catch(() => {});
+    if (!panel.hidden) watchMsgs();
+  }
+  function watchMsgs() {
+    if (unMsgs || !uid) return; const me = uid;
+    FB.watchAskMsgs(me, (rows, err) => { if (uid !== me) return; msgs = rows || []; msgErr = err ? "질문 기록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요." : ""; paint(); markReadIfOpen(); })
+      .then(f => { if (uid === me && !unMsgs) unMsgs = f; else f(); }).catch(() => {});
+  }
+  /* 창을 열어 둔 동안 새 답변이 오면 곧바로 읽음 처리한다(배지가 계속 남지 않게) */
+  function markReadIfOpen() {
+    if (panel.hidden || marking || !unread()) return;
+    marking = true; FB.markAskRead().catch(() => {}).then(() => { marking = false; });
+  }
+
+  /* ---------- 보내기 ---------- */
+  function addErr(text) { msgErr = text; paint(); }
+  async function send() {
+    if (busy) return;
+    const text = cp.input.value.trim(), im = cp.image; if (!text && !im) return;
+    if (!StudentAuth.get()) { addErr("먼저 아래 버튼으로 학교 Google 계정에 로그인해 주세요."); return; }
+    const c = getContext() || {};
+    msgErr = ""; busy = true; cp.setBusy(true);
+    pending = el("div", { class: "ai-msg me wait" }, im ? el("img", { src: im.url, alt: "보내는 사진" }) : null, el("div", { class: "ai-txt" }, (text || "(사진)") + "\n보내는 중…")); paint();
+    try {
+      await FB.askTeacher({ text, image: im ? { mime: im.mime, data: im.data } : null, context: { kind: c.kind, chapter: c.chapter, title: c.title, selection: c.selection } });
+      cp.input.value = ""; cp.grow(); cp.setImage(null); pending = null;           // 성공했을 때만 입력란을 비운다(실패하면 쓴 글을 지키려고 그대로 둔다)
+      paint();
+    } catch (e) {
+      pending = null;
+      const m = String(e.message || ""), code = String(e.code || "");
+      msgErr = /resource-exhausted/.test(code) ? "질문이 너무 빨라요. 잠시 뒤에 다시 보내 주세요."
+        : /failed-precondition/.test(code) && /동의/.test(m) ? m.replace(/^.*?: /, "")
+        : /invalid-argument/.test(code) ? m.replace(/^.*?: /, "")
+        : /permission|unauth/.test(code) ? "학교 Google 계정으로 로그인해야 해요." : "보내지 못했어요. 쓴 글은 그대로 두었으니 잠시 뒤에 다시 보내 주세요.";
+      paint();
+    }
+    busy = false; cp.setBusy(false); cp.input.focus();
+  }
+
+  /* ---------- 화면 ---------- */
+  function build() {
+    fab = el("button", { type: "button", class: "ai-fab ask-fab", "aria-label": "선생님께 질문 열기", title: "선생님께 질문", onclick: toggle }, ico("contact_support", "fill"));
+    badge = el("span", { class: "fab-badge", hidden: true, "aria-hidden": "true" }); fab.append(badge);
+    log = el("div", { class: "ai-log", role: "log", "aria-live": "polite" });
+    cp = Assistant.composer({ placeholder: "선생님께 궁금한 것을 적어 주세요.\n(Enter: 보내기 · Shift+Enter: 줄바꿈)", onSend: send, onError: addErr, maxBytes: MAX_BYTES, sides: SIDES });
+    ctxChip = el("div", { class: "ai-ctx" });
+    loginBox = el("div", { class: "ai-login", hidden: true }, "학교 Google 계정으로 로그인하면 질문할 수 있어요. ",
+      el("button", { type: "button", class: "qbtn", onclick: async () => { const m = await StudentAuth.login(); if (m) addErr(m); } }, ico("login"), "로그인"));
+    panel = el("section", { class: "ai-panel ask-panel", role: "dialog", "aria-label": "선생님께 질문", hidden: true },
+      el("header", {}, el("b", {}, ico("contact_support", "fill"), "선생님께 질문"),
+        el("span", { class: "ai-hbtn" }, el("button", { type: "button", class: "ai-ico", "aria-label": "닫기", title: "닫기", onclick: toggle }, ico("close")))),
+      el("p", { class: "ai-note" }, "질문과 사진, 지금 보는 화면의 제목·고른 글은 선생님이 볼 수 있게 저장돼요(이름·이메일과 함께). ‘AI 도우미 이용(선택)’에 동의했다면, 선생님이 답을 쓸 때 AI(Google Gemini)의 추천 답변을 참고하면서 질문 내용이 AI로 전달될 수 있어요. 전화번호 같은 개인정보는 쓰지 마세요."),
+      log, loginBox, ctxChip, cp.preview, cp.row, cp.hint);
+    cp.wire(panel);
+    document.body.append(panel); Assistant.dock().prepend(fab);                  // AI 도우미 아이콘 바로 위
+    document.addEventListener("dp-panel-open", e => { if (e.detail !== "ask" && !panel.hidden) toggle(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) toggle(); });
+    paint(); paintBadge();
+  }
+  function toggle() {
+    const open = panel.hidden; panel.hidden = !open; fab.setAttribute("aria-expanded", String(open));
+    if (open) { Assistant.announceOpen("ask"); refreshCtx(); watchMsgs(); markReadIfOpen(); cp.input.focus(); log.scrollTop = log.scrollHeight; }
+    else if (document.activeElement && panel.contains(document.activeElement)) fab.focus();
+  }
+
+  /* o = {getContext}. 로그인한 학생에게는 항상 보인다(AI 도우미와 달리 교사가 켜고 끄지 않는다). */
+  function init(o) {
+    if (started || typeof FB === "undefined" || typeof Assistant === "undefined") return; started = true;
+    getContext = o.getContext; build();
+    setInterval(() => { if (!panel.hidden) refreshCtx(); }, 1500);                // 화면을 옮기거나 글을 고르면 안내가 따라간다
+    StudentAuth.onChange(syncUser); syncUser();
+  }
+  return { init };
+})();
+</script>
+<script>"use strict";
+/* 호스팅된 교재 페이지(각 장)용: 읽기 진도 자동 전달. 학습지의 monitor.js 와 같은 규칙이다.
+   교사가 [진도 수집]을 켜 두었고 학생이 학교 Google 계정(@ts.hs.kr)으로 로그인했을 때만 보내며, 켜져 있는 동안은 화면 위쪽에 항상 고지한다.
+   전달하는 것: 로그인한 계정의 이름·이메일(학번·성명은 따로 받지 않고 계정에 등록된 이름을 쓴다. 학생이 개인정보 수집·이용에 동의한 경우에만 — StudentAuth.get() 이 동의 전에는 null), 이 장에서 읽은 절 수·마지막 절, 이 장과 절별 체류 시간(초),
+   활동 시간(화면이 보이고 최근 60초 안에 입력·스크롤·클릭이 있던 시간), 마지막 활동 시각,
+   이 화면을 보고 있는지(FocusTrack: 탭 가림·창 포커스)와 벗어난 횟수·시간.
+   이 목록과 고지 줄(updateBar)의 문구는 항상 같게 유지한다. 전달하지 않는 것: 키 입력, 화면, 탭 전환.
+   체류 시간은 화면이 보이고 최근 60초 안에 조작이 있던 시간만 센다(절별: 그 절이 화면 가운데 띠에 있던 시간). 값은 줄어들지 않는다:
+   서버의 내 기록과 비교해 큰 쪽만 쓰므로 기기를 바꾸거나 이 브라우저 기록이 지워져도 줄지 않는다.
+   읽은 절·체류 시간·활동 시간은 이 브라우저의 localStorage 에 계정(uid)별로도 둔다. 서버 규칙이 도메인과 uid 를 다시 확인한다.
+   필요한 전역: core.js(el, ico, $, $$, lsGet, lsSet, stamp), fb.js(FB), student-auth.js(StudentAuth), 빌드가 넣는 TB_DATA = {chapters}. */
+(() => {
+  if (typeof FB === "undefined" || typeof TB_DATA === "undefined") return;
+  const FILE = (/\/(\d\d-[\w-]+)\.html/.exec(location.pathname) || [])[1] || "";
+  const LONG = /-full$/.test(FILE), PLAIN = /-plain$/.test(FILE);   // 긴 버전·쉬운 말 판 페이지: 같은 장의 읽기로 센다(절 id가 요약 판과 같다)
+  const SLUG = FILE.replace(/-(full|plain)$/, "");
+  const VER = LONG ? " (긴 버전)" : PLAIN ? " (쉬운 말 판)" : "";
+  const CH = (TB_DATA.chapters || []).find(c => c.slug === SLUG);
+  if (!CH) return;                                  // 장 페이지가 아니면(용어집 등) 아무것도 하지 않는다
+  const IDLE_MS = 60000, BEAT_MS = 60000, MIN_GAP_MS = 10000, READ_SECS = 2;
+  let monOn = false, monKnown = false, monAt = 0, ready = false, sending = false, again = false, barState = "", lastSentAt = 0, lastSig = "";
+  let lastInput = 0, lastActiveAt = 0, lastTick = Date.now(), tickCount = 0, activeMs = 0, seeding = false;
+  const loggedIn = () => !!StudentAuth.get();
+  const K_READ = () => StudentAuth.key("dp-textbook-read"), K_DWELL = () => StudentAuth.key("dp-textbook-dwell"), K_AMS = () => StudentAuth.key("dp-inquiry-student-activeMs");
+  const jget = k => { try { return JSON.parse(lsGet(k) || "{}"); } catch (e) { return {}; } };
+
+  /* ---------- 읽은 절·체류 시간(계정별) ---------- */
+  const sections = $$("main.content section[id]");
+  const secIds = (CH.sections || []).map(s => s.id);                        // 진도의 기준은 요약 판의 절 목록이다. 긴 버전 페이지에서도 같은 절만 센다
+  const ids = new Set(secIds.length ? secIds : sections.map(s => s.id)), total = ids.size;
+  let secBy = {}, chMs = 0, lastSec = "";            // secBy: 절 id → 그 절이 화면 가운데에 있던 초, chMs: 이 장에서 보낸 시간(ms)
+  const visible = new Set();
+  const nRead = () => Object.keys(secBy).filter(id => ids.has(id) && secBy[id] >= READ_SECS).length;
+  const saveDwell = () => { const all = jget(K_DWELL()); all[SLUG] = { c: Math.round(chMs / 1000), s: secBy, l: lastSec }; lsSet(K_DWELL(), JSON.stringify(all)); };
+  function loadMine() {                              // 로그인(또는 계정 전환) 때 이 계정의 기록을 불러온다
+    const d = jget(K_DWELL())[SLUG] || {}, old = jget(K_READ())[SLUG] || [];      // old: 예전 버전이 저장한 '읽은 절 목록'(이어받는다)
+    secBy = Object.assign({}, d.s || {}); chMs = (Number(d.c) || 0) * 1000; lastSec = d.l || old.slice(-1)[0] || "";
+    old.forEach(id => { secBy[id] = Math.max(secBy[id] || 0, READ_SECS); });
+    activeMs = Number(lsGet(K_AMS())) || 0;
+  }
+  /* 서버의 내 기록과 합친다: 절별·장별로 큰 쪽만 쓴다(줄어들지 않는다). 읽을 수 없으면 이 브라우저의 값만 쓴다. */
+  async function seed() {
+    seeding = true;
+    try {
+      const d = await FB.readMyProgress(), c = d && d.chapters && d.chapters[SLUG];
+      if (c) {
+        Object.entries(c.s || {}).forEach(([id, v]) => { if (ids.has(id) && Number(v) > (secBy[id] || 0)) secBy[id] = Number(v); });
+        if (Number(c.sec) * 1000 > chMs) chMs = Number(c.sec) * 1000;
+        if (!lastSec && c.last) lastSec = c.last;
+      }
+    } catch (e) {}
+    seeding = false; saveDwell();
+  }
+  if (total && typeof IntersectionObserver !== "undefined") {
+    // 화면 가운데 40% 띠에 걸쳐 있는 절을 '읽는 중'으로 본다(긴 절도 한 번에 읽은 것으로 세지 않도록)
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) visible.add(e.target.id); else visible.delete(e.target.id); }), { rootMargin: "-30% 0px -30% 0px" });
+    sections.forEach(s => io.observe(s));
+  }
+
+  /* ---------- 고지 줄 ---------- */
+  function ensureBar() {
+    let b = $("#monbar"); if (b) return b;
+    b = el("div", { class: "monbar", id: "monbar", hidden: true });
+    const top = $(".topbar"); if (top) top.after(b); else document.body.prepend(b);
+    return b;
+  }
+  function updateBar() {
+    const b = ensureBar(), show = monKnown; b.hidden = !show; if (!show) return;               // 스위치 상태를 아직 모르면(불러오는 중·오프라인) 아무 말도 하지 않는다
+    if (!monOn) {                                                                       // 수집이 중지된 상태도 학생에게 분명히 알린다(나중에 서로 다른 말이 나오지 않도록)
+      b.className = "monbar off";
+      b.replaceChildren(ico("pause_circle", "fill"), el("b", {}, "진도 수집이 중지된 상태예요. "),
+        "지금은 읽은 곳·활동 시간·이 화면을 보고 있는지 같은 학습 활동 정보가 선생님께 전달되거나 서버에 기록되지 않아요" + (monAt ? ` (선생님이 ${stamp(new Date(monAt))}에 중지했어요)` : "") + ". AI 도우미를 쓸 때의 질문·답 기록은 이와 별개예요.");
+      return;
+    }
+    b.className = "monbar" + (barState === "err" ? " err" : "");
+    const st = barState === "err" ? "지금은 전달하지 못했어요(인터넷 연결을 확인해 주세요. 공부에는 영향이 없어요)."
+      : loggedIn() && lastSentAt ? "전달됨 " + stamp(new Date(lastSentAt)) : "";
+    const stIco = barState === "err" ? ico("warning") : loggedIn() && lastSentAt ? ico("check_circle", "fill") : null;
+    const kids = [ico("cell_tower"), el("b", {}, "진행 상황이 선생님께 자동으로 전달돼요. "),
+      "어느 장의 어느 절까지 읽었는지·마지막 활동 시각·활동 시간(입력이나 스크롤이 있던 시간)·이 화면을 보고 있는지(다른 탭이나 창으로 옮겼는지)와 벗어난 횟수·시간이 로그인한 계정의 이름·이메일과 함께 전달돼요(개인정보 수집·이용에 동의한 경우에만). 키 입력 내용이나 화면 내용은 보내지 않아요. "];
+    if (!loggedIn()) {
+      const msg = el("span", { class: "monmsg" });
+      kids.push(msg, "먼저 학교 Google 계정으로 로그인해 주세요. ", el("button", { class: "qbtn", type: "button", onclick: async () => { msg.textContent = (await StudentAuth.login()) || ""; } }, ico("login"), "로그인"));
+    } else {
+      kids.push(el("span", { class: "monacct" }, StudentAuth.get().email, " "), el("button", { class: "qbtn small", type: "button", onclick: () => StudentAuth.logout() }, "로그아웃"), " ");
+    }
+    kids.push(el("span", { class: "monst" }, stIco, st));
+    b.replaceChildren(...kids);
+  }
+
+  /* ---------- 전송 ---------- */
+  /* 서버로 보내는 이 장의 기록. sec(장 체류 초)와 s(절별 초)는 계속 늘어나는 값이라 변경 판정(sig)에는 넣지 않는다 — 하트비트·상태 변화 때 함께 간다. */
+  const snapshot = () => ({ [SLUG]: { n: nRead(), total, last: lastSec, sec: Math.round(chMs / 1000), s: Object.fromEntries(Object.entries(secBy).filter(([id, v]) => ids.has(id) && v > 0)) } });
+  const keyOf = c => JSON.stringify({ n: c[SLUG].n, total: c[SLUG].total, last: c[SLUG].last });
+  async function send(force) {
+    if (!monOn || !loggedIn() || seeding) return;
+    if (sending) { if (force) again = true; return; }                  // 앞 전송이 끝나면 최신 상태로 한 번 더 보낸다(버리면 서버가 옛 상태에 머문다)
+    const chapters = snapshot(), sig = keyOf(chapters) + "|" + FocusTrack.snapshot().view, now = Date.now();      // 화면 상태가 바뀐 것도 '바뀐 것'이다
+    if (!force && now - lastSentAt < MIN_GAP_MS) return;
+    if (!force && sig === lastSig && now - lastSentAt < BEAT_MS) return;   // 바뀐 게 없어도 1분마다 하트비트(조작이 없어도 보낸다 — 교사 화면이 '이 화면을 아직 열어 둔 상태'를 믿으려면 신호가 계속 와야 한다. 탭을 닫으면 끊긴다)
+    sending = true;
+    try {
+      await FB.reportProgress({ chapters, activeMs, lastActiveAt: lastActiveAt || now, where: "교재 " + CH.title + VER, focus: FocusTrack.snapshot() });
+      lastSig = sig; lastSentAt = Date.now(); barState = "ok"; ready = true;
+    } catch (e) { barState = "err"; }
+    sending = false; updateBar();
+    if (again) { again = false; send(true); }
+  }
+
+  /* ---------- 1초마다: 활동 시간과 읽은 절 ---------- */
+  function tick() {
+    const now = Date.now(), dt = now - lastTick; lastTick = now; tickCount++;
+    if (!loggedIn() || seeding) return;
+    const active = document.visibilityState === "visible" && now - lastInput < IDLE_MS;
+    if (active && dt < 5000) { activeMs += dt; chMs += dt; }
+    let changed = false;
+    if (active) visible.forEach(id => { if (!ids.has(id)) return; secBy[id] = (secBy[id] || 0) + 1; if (secBy[id] === READ_SECS) { lastSec = id; changed = true; } });
+    if (tickCount % 10 === 0 || changed) { lsSet(K_AMS(), String(Math.round(activeMs))); saveDwell(); }
+    if (changed || tickCount % 15 === 0) send(false);
+  }
+
+  ["pointerdown", "keydown", "input", "scroll", "wheel", "touchstart"].forEach(t =>
+    addEventListener(t, () => { lastInput = lastActiveAt = Date.now(); }, { passive: true, capture: true }));
+  setInterval(tick, 1000);
+  addEventListener("pagehide", () => { saveDwell(); send(true); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") send(true); });
+  FB.watchMonitor(s => { const was = monOn; monKnown = s !== undefined; monAt = s && s.updatedAt && s.updatedAt.toMillis ? s.updatedAt.toMillis() : 0; monOn = !!(s && s.on); if (!monOn) { ready = false; lastSentAt = 0; } if (monOn && !was) send(true); updateBar(); }).catch(() => {});
+  /* AI 도우미가 참고하는 화면: 지금 화면 가운데에 있는 절의 글과, 학생이 드래그해 고른 글 */
+  /* 오른쪽 코드 창에 지금 보이는 코드(학생이 고친 내용 포함)도 AI가 볼 수 있게 한다 */
+  const codeText = () => { const c = window.TBPages && TBPages.currentCode && TBPages.currentCode(); return c && c.code ? `\n[오른쪽 코드 창 · ${c.title}]\n` + c.code.slice(0, 3000) : ""; };
+  if (typeof Assistant !== "undefined") Assistant.init({ getContext: () => {
+    const cur = (window.TBPages && TBPages.on() && TBPages.currentSection()) || Assistant.nearestMid(sections), h = cur && cur.querySelector("h2");
+    return { kind: "textbook", chapter: SLUG, title: `${CH.title}${VER}${h ? " · " + h.textContent.trim() : ""}`, text: (cur ? Assistant.readable(cur, 6000) : "") + codeText(), selection: Assistant.selectedText() };
+  } });
+  FocusTrack.onChange(() => send(true));      // 화면을 벗어나거나 돌아올 때 바로 알린다
+  StudentAuth.onChange(() => { ready = false; lastSig = ""; loadMine(); seed().then(() => { updateBar(); send(true); }); updateBar(); });
+  StudentAuth.init();
+})();
+</script>
+<script>"use strict";
+/* 교재 사본(Firebase 호스팅) 전용: 교재 코드 편집기에서 학생이 단 주석·고친 코드를 서버(codeNotes)에도 저장한다.
+   편집·자동 저장·복원은 textbook-code.js 가 하고(이 브라우저의 localStorage), 이 파일은 저장·불러오기·삭제 방법만 DPCode.attach 로 건네준다.
+   StudentAuth.get() 은 학교 계정 로그인 + 현재 문구 동의가 모두 끝났을 때만 계정을 돌려주므로 그 전에는 서버로 아무것도 보내지 않는다.
+   로그인·동의가 끝나면 DPCode.pull 이 서버 저장본과 이 브라우저의 것을 맞춘다(나중에 고친 쪽이 이김). 필요한 전역: DPCode(textbook-code.js), FB(fb.js), StudentAuth(student-auth.js). */
+(function () {
+  if (typeof DPCode === "undefined" || typeof FB === "undefined" || typeof StudentAuth === "undefined") return;
+  DPCode.attach({
+    active: () => !!StudentAuth.get(),
+    load: () => FB.loadMyCode(),
+    save: (bid, rec) => FB.saveCodeBlock(bid, rec),
+    remove: bid => FB.deleteCodeBlock(bid),
+  });
+  StudentAuth.onChange(() => DPCode.pull());
+})();
+</script>
+<script>"use strict";
+/* 교재 사본(Firebase 호스팅) 전용: 돌발 퀴즈 팝업과 피드백 팝업.
+   - 교사가 [제시]하면(config/quiz) 그 패턴의 장(요약 판·긴 버전 모두)을 보고 있는 학생 화면에 팝업이 뜬다. 다른 장을 보던 학생은 그 장으로 가면 남은 시간만큼 뜬다.
+   - 학생은 제한 시간 안에 서술형으로 답한다. 시간 안에는 고쳐서 다시 제출할 수 있고, 시간이 끝나면 쓴 글이 자동 제출된다. 남은 시간은 서버 시각(quizNow)에 맞춘다.
+   - 교사가 채점 결과를 보내면(quizResults) 어느 장에서든 피드백 팝업이 한 번 뜬다. 필요한 전역: el, ico, FB(fb.js), StudentAuth(student-auth.js), 빌드가 넣는 TB_DATA = {chapters}. */
+const QuizUI = (() => {
+  const SLUG = (location.pathname.split("/").pop() || "").replace(/\.html$/, "").replace(/-(full|plain)$/, "");
+  const DRAFT = sid => "dp-quiz-draft:" + sid, SEEN = "dp-quiz-seen";
+  let cfg = null, offset = 0, offsetFor = "", uid = null, unCfg = null, unRes = null, results = [], loaded = false, quiz = null, fb = null, tick = null;
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const now = () => Date.now() + offset;
+  const seenIds = () => { try { return new Set(JSON.parse(store.get(SEEN) || "[]")); } catch (e) { return new Set(); } };
+  const markSeen = id => { const s = seenIds(); s.add(id); store.set(SEEN, JSON.stringify([...s].slice(-50))); };
+  const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const msg = e => { const c = String(e.code || ""), m = String(e.message || ""); return /failed-precondition/.test(c) ? m.replace(/^.*?: /, "") || "제출 시간이 끝났어요." : /invalid-argument/.test(c) ? m.replace(/^.*?: /, "") : "제출하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."; };
+
+  /* ---------- 퀴즈 팝업 ---------- */
+  function closeQuiz() { if (quiz) { quiz.ov.remove(); document.body.classList.remove("qz-lock"); if (quiz.pill) quiz.pill.remove(); quiz = null; } }
+  function openQuiz(c) {
+    if (quiz && quiz.sid === c.sid) return;
+    closeQuiz();
+    const sid = c.sid, saved = (() => { try { return JSON.parse(store.get(DRAFT(sid)) || "{}"); } catch (e) { return {}; } })();
+    const tas = {}, status = el("div", { class: "qz-status", role: "status" }), timeEl = el("span", { class: "qz-time" }), bar = el("div", { class: "qz-bar" }, el("i"));
+    const state = { submitted: !!saved.__done, dirty: false, final: false, busy: false };
+    const body = el("div", { class: "qz-body" }, c.questions.map((q, i) => {
+      const ta = el("textarea", { class: "qz-ta", rows: 4, maxlength: 1500, spellcheck: "false", placeholder: "여기에 답을 써요. 아는 만큼 자기 말로 써도 좋아요.", "aria-label": `${i + 1}번 답` }); ta.value = saved[q.id] || "";
+      ta.addEventListener("input", () => { state.dirty = true; persist(); fit(ta); });
+      tas[q.id] = ta;
+      return el("section", { class: "qz-q" }, el("div", { class: "qz-qt" }, el("b", {}, `${i + 1}.`), " ", q.q), ta);
+    }));
+    const fit = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + "px"; };
+    const answers = () => Object.fromEntries(c.questions.map(q => [q.id, tas[q.id].value.trim()]));
+    const hasAny = () => Object.values(answers()).some(Boolean);
+    const persist = () => store.set(DRAFT(sid), JSON.stringify(Object.assign({}, answers(), state.submitted ? { __done: 1 } : {})));
+    const bSubmit = el("button", { type: "button", class: "qbtn primary" }, ico("send"), "제출하기"), bFold = el("button", { type: "button", class: "qbtn", hidden: true }, "접기"), bClose = el("button", { type: "button", class: "qbtn primary", hidden: true }, "닫기");
+    async function submit(final) {
+      if (state.busy) return;
+      if (!hasAny()) { if (!final) status.textContent = "답을 하나 이상 써 주세요."; return; }
+      state.busy = true; bSubmit.disabled = true; status.textContent = "제출하는 중…";
+      try { await FB.submitQuiz(sid, answers()); state.submitted = true; state.dirty = false; persist();
+        status.textContent = final ? "" : "제출했어요! 시간이 남았으니 고쳐서 [다시 제출]해도 돼요."; bSubmit.lastChild.textContent = "다시 제출"; bFold.hidden = false; }
+      catch (e) { status.textContent = msg(e); }
+      state.busy = false; bSubmit.disabled = state.final;
+    }
+    bSubmit.addEventListener("click", () => submit(false));
+    bFold.addEventListener("click", () => { quiz.ov.hidden = true; document.body.classList.remove("qz-lock"); quiz.pill.hidden = false; });
+    bClose.addEventListener("click", closeQuiz);
+    const box = el("div", { class: "qz-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "qz-title" },
+      el("div", { class: "qz-head" }, el("h3", { id: "qz-title" }, ico("quiz", "fill"), `돌발 퀴즈 · ${c.title}`), el("span", { class: "qz-grow" }), el("span", { class: "qz-timewrap" }, ico("timer"), timeEl)), bar,
+      el("p", { class: "qz-note" }, "배운 내용을 자기 말로 써 보세요. 모르는 것은 아는 데까지만 써도 괜찮아요. 시간이 끝나면 쓴 글이 자동으로 제출돼요. 쓴 글은 선생님이 보고, AI 채점에 쓰일 수 있어요."),
+      body, status, el("div", { class: "qz-btns" }, bSubmit, bFold, el("span", { class: "qz-grow" }), bClose));
+    const ov = el("div", { class: "qz-overlay" }, box), pill = el("button", { type: "button", class: "qz-pill", hidden: true, onclick: () => { ov.hidden = false; pill.hidden = true; document.body.classList.add("qz-lock"); } }, ico("quiz", "fill"), "돌발 퀴즈 열기 ", el("b", {}));
+    document.body.append(ov, pill); document.body.classList.add("qz-lock");
+    quiz = { sid, ov, pill, tas, state, tickUI() {
+      const left = c.endsAt - now(), total = c.seconds * 1000;
+      timeEl.textContent = mmss(left); bar.firstChild.style.width = Math.max(0, Math.min(100, 100 * left / total)) + "%"; box.classList.toggle("qz-warn", left <= 60000);
+      pill.lastChild.textContent = mmss(left);
+      if (left <= 0 && !state.final) finish();
+    } };
+    Object.values(tas).forEach(fit); (Object.values(tas)[0] || {}).focus && Object.values(tas)[0].focus();
+    if (state.submitted) { bSubmit.lastChild.textContent = "다시 제출"; bFold.hidden = false; }
+    /* 시간이 끝났다: 아직 안 낸 글이 있으면 자동 제출하고 잠근다 */
+    async function finish() {
+      state.final = true; Object.values(tas).forEach(t => { t.readOnly = true; }); bSubmit.hidden = true; bFold.hidden = true; ov.hidden = false; pill.hidden = true; document.body.classList.add("qz-lock");
+      if (state.dirty || !state.submitted) await submit(true);
+      status.textContent = state.submitted ? "시간이 끝났어요. 제출 완료! 선생님이 채점해서 피드백을 보내면 알려 드릴게요." : "시간이 끝났어요. 쓴 답이 없어 제출하지 않았어요.";
+      bClose.hidden = false; box.classList.remove("qz-warn");
+    }
+    quiz.finish = finish;
+  }
+
+  /* ---------- 피드백: 도착 팝업 + 각 패턴 장 맨 아래 [돌발퀴즈 피드백] 구역 ----------
+     처음 도착했을 때는 팝업이 한 번 뜨고, 그 뒤에는 각 패턴 장의 왼쪽 목차 [돌발퀴즈 피드백](팝업이 아니라 이 장 맨 아래의 한 구역으로 이동)에서 언제든 다시 본다.
+     보이는 내용은 교사 화면과 같다: 문제·내 답·채점 기준별 충족·점수·피드백·총평. 내 답과 채점 기준 충족은 함수 quizResultDetail 이 채워 준다(예전 형식으로 보낸 결과도 자세히 보이도록). */
+  function closeFb() { if (fb) { fb.remove(); fb = null; } }
+  const pips = (n, max) => el("span", { class: "qz-pips", title: `${n}/${max}점`, "aria-label": `${n}점 / ${max}점` }, Array.from({ length: max }, (_, i) => el("i", { class: i < n ? "on" : "" })));
+  const ms = r => r.releasedAt && r.releasedAt.toMillis ? r.releasedAt.toMillis() : 0;
+  const when = r => ms(r) ? stamp(new Date(ms(r))) : "";
+  /* 자세한 내용(내 답·채점 기준)을 받아 온다. 저장된 결과에 이미 있으면(새 형식) 부르지 않는다. */
+  const detail = {};
+  const need = r => r.items.some(x => x.answer === undefined && x.criteria === undefined);
+  const ready = r => !need(r) || !!(detail[r.sid] && (detail[r.sid].items || detail[r.sid].failed));
+  function loadDetail(r) {
+    if (!need(r) || detail[r.sid]) return; detail[r.sid] = {};
+    FB.quizResultDetail(r.sid).then(d => { detail[r.sid] = { items: new Map((d.items || []).map(x => [x.id, x])) }; }).catch(() => { detail[r.sid] = { failed: true }; }).then(() => { paintSection(); next(); });
+  }
+  const view = r => { const d = detail[r.sid]; return d && d.items ? Object.assign({}, r, { items: r.items.map(x => (x.answer === undefined && d.items.has(x.id)) ? Object.assign({}, x, d.items.get(x.id)) : x) }) : r; };
+  /* 결과 한 건의 본문 */
+  function resultBody(r0) {
+    const r = view(r0), max = 3;
+    return [el("div", { class: "qz-score" }, el("b", {}, `총점 ${r.total} / ${r.max}`)),
+      r.summary ? el("div", { class: "qz-sum" }, el("b", {}, "총평 "), r.summary) : null,
+      ...r.items.map((x, i) => el("div", { class: "qz-q" },
+        el("div", { class: "qz-qt" }, el("b", {}, `${i + 1}.`), " ", x.q, pips(x.score, max)),
+        typeof x.answer === "string" ? el("div", { class: "qz-lab" }, "내 답") : null,
+        typeof x.answer === "string" ? el("pre", { class: "qz-ans" + (x.answer ? "" : " empty") }, x.answer || "(무응답)") : null,
+        x.criteria && x.criteria.length ? el("div", { class: "qz-lab" }, "채점 기준") : null,
+        x.criteria && x.criteria.length ? el("ul", { class: "qz-crit" }, x.criteria.map(c => el("li", { class: c.ok === true ? "y" : c.ok === false ? "n" : "" }, c.ok === null ? ico("radio_button_unchecked") : ico(c.ok ? "check_circle" : "cancel", "fill"), c.t))) : null,
+        x.feedback ? el("div", { class: "qz-lab" }, "피드백") : null, x.feedback ? el("div", { class: "qz-fbtxt" }, x.feedback) : null))];
+  }
+  /* 도착 팝업(처음 한 번). 이 장이 그 패턴이면 맨 아래 구역에서 다시 볼 수 있고, 다른 장이면 그 패턴 장의 같은 구역으로 가는 링크가 있다. */
+  function showFeedback(r) {
+    if (fb) return;
+    const bOk = el("button", { type: "button", class: "qbtn primary" }, ico("check"), "확인했어요");
+    bOk.addEventListener("click", () => { markSeen(r.id); closeFb(); next(); });
+    const here = r.slug === SLUG, link = here ? el("a", { class: "qbtn", href: "#qz-feedback", onclick: () => { markSeen(r.id); closeFb(); next(); } }, "이 장 맨 아래에서 다시 보기")
+      : el("a", { class: "qbtn", href: r.slug + ".html#qz-feedback", onclick: () => markSeen(r.id) }, "그 장에서 다시 보기");
+    const box = el("div", { class: "qz-box qz-fb", role: "dialog", "aria-modal": "true", "aria-labelledby": "qz-fb-title" },
+      el("div", { class: "qz-head" }, el("h3", { id: "qz-fb-title" }, ico("rate_review", "fill"), `돌발 퀴즈 피드백 · ${r.title}`)),
+      el("p", { class: "qz-note" }, "이 피드백은 해당 패턴 장의 왼쪽 메뉴 [돌발퀴즈 피드백]에서 언제든 다시 볼 수 있어요."),
+      el("div", { class: "qz-body" }, resultBody(r)),
+      el("div", { class: "qz-btns" }, link, el("span", { class: "qz-grow" }), bOk));
+    fb = el("div", { class: "qz-overlay" }, box); document.body.append(fb); bOk.focus();
+  }
+  /* 아직 안 본 결과가 있고 퀴즈를 풀고 있지 않으면 하나씩 보인다(자세한 내용을 받아 온 뒤에) */
+  function next() {
+    paintBadges(); paintSection();
+    if (fb || (quiz && !quiz.state.final)) return;
+    const unseen = results.filter(x => !seenIds().has(x.id)).sort((a, b) => ms(a) - ms(b));
+    unseen.forEach(loadDetail);
+    const r = unseen.find(ready);
+    if (r) showFeedback(r);
+  }
+  const mine = () => results.filter(r => r.slug === SLUG).sort((a, b) => ms(b) - ms(a));
+
+  /* ---------- 이 장 맨 아래 구역 + 왼쪽 목차 메뉴 (패턴 장에만) ---------- */
+  let section = null, menuLinks = [], io = null;
+  function paintSection() {
+    if (!section) return;
+    const list = mine(); list.forEach(loadDetail);
+    const kids = [el("h2", {}, "돌발퀴즈 피드백"),
+      el("p", { class: "qz-intro" }, "선생님이 이 패턴의 돌발퀴즈를 채점해서 보내 준 피드백이에요. 내가 쓴 답, 채점 기준을 충족했는지, 점수와 피드백을 언제든 다시 볼 수 있어요.")];
+    if (!uid) kids.push(el("p", {}, "로그인한 뒤에 볼 수 있어요."));
+    else if (!loaded) kids.push(el("p", {}, "불러오는 중이에요…"));
+    else if (!list.length) kids.push(el("p", { class: "qz-empty" }, "아직 받은 피드백이 없어요. 선생님이 이 패턴의 돌발퀴즈를 내고 채점해서 보내 주면 여기에 나타나요."));
+    else list.forEach((r, i) => kids.push(el("details", { class: "qz-item", ...(i === 0 || !ready(r) ? { open: "" } : {}) },
+      el("summary", {}, el("b", {}, `${r.title} 돌발퀴즈`), el("span", { class: "qz-when" }, when(r)), el("span", { class: "qz-chip" }, `${r.total} / ${r.max}점`)),
+      ...(ready(r) ? resultBody(r) : [el("p", {}, "자세한 내용을 불러오는 중이에요…")]))));
+    section.replaceChildren(...kids);
+  }
+  function installMenu() {
+    const ch = (TB_DATA.chapters || []).find(c => c.slug === SLUG);
+    if (!ch || ch.group === "intro") return;
+    const main = document.querySelector("main.content");
+    if (main) { section = el("div", { id: "qz-feedback", class: "qz-section" }); const pager = main.querySelector(".pager"); if (pager) main.insertBefore(section, pager); else main.append(section); paintSection();
+      if (typeof IntersectionObserver !== "undefined") { io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { const l = mine(); if (l.length) { l.forEach(r => markSeen(r.id)); paintBadges(); } } }, { threshold: 0.25 }); io.observe(section); } }
+    const mk = cls => { const a = el("a", { href: "#qz-feedback", class: cls }, ico("rate_review"), "돌발퀴즈 피드백 ", el("span", { class: "qz-cnt", hidden: true })); menuLinks.push(a); return a; };
+    const ol = document.querySelector("nav.side-toc ol"); if (ol) ol.append(el("li", { class: "qz-menu-li" }, mk("qz-menu")));
+    const top = document.querySelector(".topbar"); if (top) top.insertBefore(mk("qz-menu qz-menu-top"), top.querySelector(".glossary-link") || top.querySelector(".theme-toggle"));
+    paintBadges();
+  }
+  function paintBadges() {
+    const l = uid ? mine() : [], seen = seenIds(), fresh = l.filter(r => !seen.has(r.id)).length;
+    menuLinks.forEach(a => { const c = a.querySelector(".qz-cnt"); c.hidden = !l.length; c.textContent = String(l.length); c.classList.toggle("new", fresh > 0); a.title = l.length ? `받은 돌발퀴즈 피드백 ${l.length}건` : "받은 돌발퀴즈 피드백 보기"; });
+  }
+
+  /* ---------- 서버와 연결 ---------- */
+  async function syncClock(c) {
+    if (offsetFor === c.sid) return; offsetFor = c.sid;
+    try { const t0 = Date.now(), r = await FB.quizNow(), t1 = Date.now(); offset = r.now - (t0 + t1) / 2; } catch (e) { offset = 0; }
+    update();
+  }
+  /* 다른 장을 보고 있는 동안 퀴즈가 진행 중이면 화면 맨 위에 알림 띠를 띄운다(그 장으로 가는 링크 포함). */
+  let alertBar = null;
+  function paintAlert() {
+    const c = cfg, need = !!(c && c.state === "open" && c.slug !== SLUG && c.endsAt > now());
+    if (!need) { if (alertBar) { alertBar.remove(); alertBar = null; } return; }
+    const ch = (TB_DATA.chapters || []).find(x => x.slug === c.slug), name = ch ? ch.title : c.slug;
+    if (!alertBar) {
+      alertBar = el("div", { class: "qz-alert", role: "alert" });
+      document.body.prepend(alertBar);
+    }
+    if (alertBar.dataset.sid !== c.sid) {
+      alertBar.dataset.sid = c.sid;
+      alertBar.replaceChildren(ico("quiz", "fill"), el("span", {}, `돌발퀴즈가 진행 중입니다. ‘${name}’ 장에서 풀 수 있어요. `), el("a", { href: c.slug + ".html" }, "그 장으로 가기"), el("b", { class: "qz-alert-left" }));
+    }
+    alertBar.querySelector(".qz-alert-left").textContent = " 남은 시간 " + mmss(c.endsAt - now());
+  }
+  function update() {
+    const c = cfg;
+    paintAlert();
+    if (c && c.state === "open" && c.slug === SLUG && c.endsAt > now()) openQuiz(c);
+    else if (quiz && c && quiz.sid === c.sid && !quiz.state.final) quiz.finish();       // 시간이 끝났거나 교사가 마감했다
+    next();
+  }
+  function stop() { [unCfg, unRes].forEach(f => { try { f && f(); } catch (e) {} }); unCfg = unRes = null; cfg = null; results = []; loaded = false; paintAlert(); closeQuiz(); closeFb(); paintBadges(); paintSection(); }
+  function syncUser() {
+    const u = StudentAuth.get(), nextUid = u ? u.uid : null;
+    if (nextUid === uid) return; stop(); uid = nextUid; if (!uid) return;
+    const me = uid;
+    FB.watchQuiz(c => { if (uid !== me) return; cfg = c || null; if (cfg && cfg.state === "open") syncClock(cfg); update(); }).then(f => { if (uid === me && !unCfg) unCfg = f; else f(); }).catch(() => {});
+    FB.watchMyQuizResults(me, rows => { if (uid !== me || !rows) return; results = rows; loaded = true; next(); }).then(f => { if (uid === me && !unRes) unRes = f; else f(); }).catch(() => {});
+  }
+  function init() {
+    if (typeof FB === "undefined" || typeof StudentAuth === "undefined") return;
+    tick = setInterval(() => { if (quiz) quiz.tickUI(); else if (cfg && cfg.state === "open") update(); else if (alertBar) paintAlert(); }, 500);
+    installMenu(); StudentAuth.onChange(syncUser); syncUser();
+  }
+  return { init };
+})();
+QuizUI.init();
+</script>
+</body>
+</html>

@@ -1,9 +1,12 @@
-# 자료구조 활동지 (듀오링고식)
+# 파이썬 디자인 패턴 학습 사이트 (듀오링고식)
 
-heback/datastructure 의 11~13주차 활동지를 한 화면에 한 걸음씩 푸는 화면으로 다시 만든 것.
-답 칸과 원본 저장 스크립트는 그대로라서 제출 JSON 은 원본과 같다.
+`Matwaetle/datastructure-duo`(자료구조 활동지)를 바탕으로, 객체지향프로그래밍 교재(파이썬 디자인 패턴 서론·1~15장·종합)를 한 화면에 한 걸음씩 읽는 화면으로 다시 만든 것.
 
-- 사이트: `docs/` (GitHub Pages)
-- 만들기: 원본을 `../upstream/` 에 받아 두고 `python build.py`
-- 검사: `node verify.mjs` — 원본과 제출 JSON 틀(키·라벨·타입 순서, 실제 저장 파일)을 비교
-- 문구: `copy/` (원문 from / 새 문구 to), 지침 `COPY_GUIDE.md`, 합치기 `python merge_copy.py`
+- 배포물: `docs/` (정적 파일. GitHub Pages 등에 그대로 올리면 된다)
+- 만들기: `python build.py` — `textbook/`(교재 원본 HTML, 쉬운 말 판)을 읽어 `docs/`를 새로 만든다. 표준 라이브러리만 쓴다.
+- 화면 틀: `src/` (`index.html`, `app.js`, `style.css`). 교재 스타일 중 본문 부품만 `book.css`로 뽑아 쓴다.
+- 코드 실행: 교재의 `pyrun.js`(Pyodide)를 그대로 써서 모든 예제를 그 자리에서 고쳐 실행한다. 처음 실행할 때 CDN에서 약 10MB를 받는다.
+- 진행·메모·고친 코드는 브라우저 `localStorage`(`oop-duo-v1`)에만 저장된다. 서버·제출 기능은 없다.
+
+화면 구성: 홈(길) → 장 → 커버 / 절별 읽기 화면 / 생각해 보기(메모) / 연습문제(내 답 + 해설) / 마무리.
+교재가 바뀌면 `textbook/`을 새로 받아 `python build.py`만 다시 돌리면 된다.

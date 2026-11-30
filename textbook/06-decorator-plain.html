@@ -1,0 +1,2578 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>6장 데코레이터 (Decorator) (쉬운 말 판) — 파이썬 디자인 패턴 · 객체지향프로그래밍.대구과학고등학교.2학기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&family=Noto+Serif+KR:wght@600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/style.css?v=20261119144943">
+<link rel="stylesheet" href="assets/pyrun.css?v=20261119144943">
+<script>
+  /* 테마는 페이지 렌더 전에 적용해야 깜빡임이 없다. 저장소 접근이 막힌 환경도 고려. */
+  try { var t = localStorage.getItem("dp-theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  /* 장 페이지는 기본이 쪽 넘기기(넓은 화면). 선택은 textbook-pages.js 가 dp-tb-paged 에 기억한다. */
+  try { var pv = localStorage.getItem("dp-tb-paged"); if (pv === "1" || (pv === null && innerWidth >= 900)) document.documentElement.classList.add("tb-paged"); } catch (e) { if (innerWidth >= 900) document.documentElement.classList.add("tb-paged"); }
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block"></head>
+<body class="chapter" data-part="구조 패턴">
+<header class="topbar">
+  <a class="brand" href="index.html">파이썬 디자인 패턴</a>
+  <span class="course">객체지향프로그래밍.대구과학고등학교.2학기</span>
+  <span class="crumb">6장 · 데코레이터 (Decorator) · 쉬운 말 판</span>
+  <a class="glossary-link" href="glossary.html">용어집</a>
+  <button class="theme-toggle" type="button" aria-label="밝기 모드 전환">◐</button>
+</header>
+<div class="layout">
+  <nav class="side-toc" aria-label="이 장의 목차"><ol><li><a href="#goals">학습 목표</a></li><li><a href="#context">1. 상황</a></li><li><a href="#naive">2. 순진한 설계와 그 한계</a></li><li><a href="#structure">3. 패턴의 구조</a></li><li><a href="#implementation">4. 패턴 적용</a></li><li><a href="#pythonic">5. 파이썬다운 변형</a></li><li><a href="#tradeoffs">6. 트레이드오프와 관련 패턴</a></li><li><a href="#exercises">7. 연습문제</a></li></ol></nav>
+  <main class="content">
+    <header class="hero"><span class="part">6장 · 구조 패턴 · 쉬운 말 판</span><h1>데코레이터 (Decorator)</h1><p class="subtitle">같은 인터페이스를 유지한 채 책임을 겹겹이 덧입히기</p></header>
+    <section id="goals">
+<h2>학습 목표</h2>
+<ol>
+  <li>부르는 방법(인터페이스)은 그대로 둔 채 기능을 하나씩 덧붙이는 데코레이터를 만들 수 있다. 그리고 기능 조합마다 하위 클래스가 늘어나는 문제를 이 방법이 어떻게 피하는지 설명할 수 있다.</li>
+  <li>감싸는 순서가 결과를 바꾼다는 점(압축 뒤 암호화 vs 암호화 뒤 압축)을 설명할 수 있다.</li>
+  <li>GoF가 말한 데코레이터 패턴과 파이썬의 <code>@decorator</code> 문법이 어디서 겹치고 어디서 다른지 구분할 수 있다.</li>
+</ol>
+<div class="callout"><strong>핵심 한 줄</strong> 기능을 켜고 끄는 조합이 많고, 그 조합을 프로그램이 도는 중에 바꿔야 한다면, 기능 하나를 겉싸개 하나로 만들어 겹겹이 쌓는다.</div>
+<div class="callout"><strong>처음이라면 이 그림부터</strong> 선물을 포장한다고 하자. 선물을 비닐로 싸고, 상자에 넣고, 리본을 묶는다. 몇 겹을 싸든 그것은 여전히 "건넬 수 있는 선물"이다. 받는 사람은 그냥 받으면 된다. 겹마다 하는 일은 하나뿐이다. 비닐은 젖지 않게, 상자는 눌리지 않게, 리본은 예쁘게. 상자 없이 리본만 묶을 수도 있다. 다만 순서가 중요하다. 리본을 먼저 묶고 상자에 넣으면 리본이 눌려 버린다. 데코레이터가 이것이다. <strong>겉모양(부르는 방법)은 그대로 두고, 겹 하나가 기능 하나를 맡아, 필요한 만큼 순서대로 쌓는다.</strong> 아래 농장 이야기는 이 그림을 코드로 옮긴 것이다.</div>
+<div class="callout"><strong>이 장에서 무엇을 챙길까</strong>
+  <ul>
+    <li><strong>꼭 알아야 하는 것</strong> ① 겉싸개(래퍼)는 진짜 채널과 <em>똑같이 불리는</em> 메서드를 갖고, 안쪽 채널을 하나 들고 있다. 자기 일을 한 뒤 안쪽으로 넘긴다. ② 기능 하나가 래퍼 하나다. 어떤 기능을 쓸지는 "무엇을 어떤 순서로 감싸는가"로 정한다. 순서가 바뀌면 결과가 달라질 수 있다. ③ 겉모양이 같으니 몇 겹이든 겹칠 수 있고, 쓰는 쪽은 몇 겹인지 모른다.</li>
+    <li><strong>알면 좋은 것</strong> 메서드가 하나뿐이라면 함수로 감싸도 된다. 파이썬의 <code>@</code> 문법은 함수를 정의하자마자 그렇게 감싸 준다(5절). 하지만 <code>@</code>를 썼다고 곧 GoF 데코레이터 패턴인 것은 아니다.</li>
+    <li><strong>처음 읽을 때는 몰라도 되는 것</strong> 교육용 암호(<code>toy_encrypt</code>)의 계산, SHA-256과 <code>zlib</code>의 속사정, <code>functools.wraps</code>. "순서가 결과를 바꾼다"는 것만 이해하면 된다.</li>
+  </ul>
+</div>
+</section>
+
+<section id="context">
+<h2>1. 상황<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;압축·암호화·배치·로그 네 기능으로 만들 수 있는 조합은 몇 가지일까? 서브클래스 방식은 왜 감당이 안 될까?&quot;, &quot;한 농장의 통신 요금이 여섯 배로 뛴 원인은 무엇일까?&quot;, &quot;&#x27;압축은 암호화보다 먼저&#x27;라는 규칙은 코드의 어디에 드러나 있었을까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+<p>스마트 농장 '들빛팜'은 비닐하우스마다 흙의 수분을 재는 센서를 꽂아 두었다. 센서는 잰 값을 인터넷 너머 서버로 올린다. 받는 쪽 서버는 <dfn class="term" id="term-mqtt-broker" data-term="mqtt-broker" title="IoT에서 많이 쓰는 경량 발행-구독 메시징 프로토콜; 브로커는 발행된 메시지를 구독자에게 중계하는 서버다.">MQTT 브로커</dfn>다. MQTT는 센서처럼 작은 기기들이 많이 쓰는 가벼운 메시지 전송 약속이다. 브로커는 받은 메시지를 필요한 곳에 나눠 주는 서버다. 개발자 준호가 처음 만든 코드는 간단했다. <code>MqttChannel.send(<dfn class="term" id="term-payload" data-term="payload" title="메시지·패킷에서 헤더 등을 뺀 실제 전달 데이터.">payload</dfn>)</code> 하나였다. 페이로드는 실제로 보내는 데이터 알맹이를 말한다.</p>
+<p>곧 요구가 하나씩 쌓였다. 통신 요금을 줄이려고 압축을 해야 했다. 보안 점검 때문에 암호화도 해야 했다. 센서 배터리를 아끼려고, 10건을 모았다가 한 번에 보내는 <dfn class="term" id="term-batching" data-term="batching" title="여러 건을 모아 한 번에 처리·전송하는 것; 호출 횟수를 줄이는 대신 버퍼를 비우는(flush) 책임이 생긴다.">배치(묶어 보내기)</dfn>도 필요했다. 모아 둔 것을 한꺼번에 내보내는 일은 <dfn class="term" id="term-buffer-flush" data-term="buffer-flush" title="버퍼는 데이터를 바로 내보내지 않고 모아 두는 임시 저장 공간이고, flush는 버퍼에 남은 것을 모두 내보내는 연산이다.">flush</dfn>라 한다. 고장 원인을 찾으려고 전송 로그도 남겨야 했다. 게다가 농장마다 필요한 기능이 달랐다. 설치 기사는 코드를 고치지 않고 설정 파일만 바꿔서 기능을 켜고 끄고 싶어 했다.</p>
+<p>준호는 먼저 조합마다 하위 클래스를 만들었다. 그러다 <code>CompressedEncryptedBatchedMqttChannel</code>이라는 긴 이름을 쓰다 멈췄다. 기능 하나하나를 켤지 끌지 고르면 되니, 경우의 수는 2×2×2×2다. <mark class="ans">기능이 넷이면 조합은 열여섯이다</mark>. 그래서 방법을 바꿔, <code>send()</code> 안에 "압축할까?" 같은 켜고 끄는 스위치(플래그)를 넣었다. 그런데 어느 날 한 농장의 통신 요금이 여섯 배로 뛰었다. 원인을 찾아보니 <mark class="ans">누군가 압축 줄과 암호화 줄의 순서를 바꾼 것이다</mark>. "압축은 암호화보다 먼저 해야 한다"는 규칙은 <mark class="ans">코드 어디에도 드러나 있지 않았다</mark>. 그저 두 줄이 놓인 순서에 숨어 있었을 뿐이다.</p>
+</section>
+
+<section id="naive">
+<h2>2. 순진한 설계와 그 한계<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;send() 안의 if 네 개는 어떤 불편을 만들까? 새 기능을 붙일 때마다 어디를 열어야 할까?&quot;, &quot;두 if의 순서를 바꿔도 테스트가 통과하는데 크기만 커진다. 왜 이게 위험할까?&quot;, &quot;&#x27;압축 전 크기도 로그로 보고 싶다&#x27;는 요구에는 왜 또 플래그가 필요할까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+<p class="lead-in">스위치(플래그) 방식의 코드다. 처음 보는 도구가 여럿 나오지만, 모두 "이런 일을 하는 도구" 정도만 알면 된다. 측정값은 <dfn class="term" id="term-json-dumps" data-term="json-dumps" title="파이썬 객체를 JSON 문자열로 직렬화하는 함수."><code>json.dumps</code></dfn>로 글자로 바꾼다. 이 함수는 파이썬의 dict 같은 값을 <dfn class="term" id="term-javascript-object-notation" data-term="javascript-object-notation" title="키-값 객체와 배열을 텍스트로 표현하는 데이터 교환 형식.">JSON</dfn> 문자열로 바꿔 준다. JSON은 키와 값을 글자로 적는 데이터 형식이다. 압축은 표준 모듈 <dfn class="term" id="term-zlib" data-term="zlib" title="DEFLATE 알고리즘으로 데이터를 압축·해제하는 라이브러리(파이썬 표준 모듈)."><code>zlib</code></dfn>이 맡는다.</p>
+<p class="lead-in">데이터가 중간에 바뀌었는지 알아내는 데에는 <dfn class="term" id="term-hash-function" data-term="hash-function" title="임의 길이 데이터를 고정 길이 값으로 바꾸는 함수; 입력이 조금만 바뀌어도 결과가 크게 달라져 변조 탐지에 쓴다(SHA-256 등).">SHA-256</dfn>을 쓴다. 데이터를 짧은 "지문" 값으로 바꾸는 계산법인데, 입력이 조금만 달라도 지문이 크게 달라진다. 암호화는 공부용으로 만든 간단한 <dfn class="term" id="term-stream-cipher" data-term="stream-cipher" title="키로부터 만든 의사난수 바이트열(키스트림)을 평문과 XOR해 암호화하는 방식; 출력이 무작위처럼 보여 압축되지 않는다.">스트림 암호</dfn>다. 이 암호의 결과는 무작위 글자처럼 보여서 압축이 되지 않는다. 실제 제품에서는 <dfn class="term" id="term-aes-gcm" data-term="aes-gcm" title="AES 블록 암호를 GCM 모드로 써서 암호화와 변조 검증을 함께 제공하는 표준 방식(nonce와 인증 태그가 붙는다).">AES-GCM</dfn>처럼 안전하다고 검증된 표준 암호를 쓴다. 이제 <code>send()</code> 안의 <code>if</code> 네 개와 <code># ⚠ 문제:</code> 주석을 보자.</p>
+<figure class="code"><figcaption>순진한 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;06 데코레이터 — 순진한 코드: 플래그 하나하나를 send() 안의 if로 처리한다.
+
+상황: 들빛팜의 수집 장치는 센서 측정값을 MqttChannel로 보낸다. 압축·암호화·배치·로그
+요구가 쌓이자 준호는 send()에 플래그를 하나씩 늘렸다. 조합마다 서브클래스를 만드는
+방법은 이미 포기했다(기능 넷이면 클래스 16개). 이 코드는 플래그 방식의 문제를 보여 준다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+import hashlib
+import json
+import zlib
+
+
+def toy_encrypt(data: bytes, key: bytes = b&quot;farm-key&quot;) -&gt; bytes:
+    &quot;&quot;&quot;교육용 스트림 암호. 출력이 무작위처럼 보여 압축이 안 된다는 성질만 필요하다.&quot;&quot;&quot;
+    stream = b&quot;&quot;.join(hashlib.sha256(key + i.to_bytes(4, &quot;big&quot;)).digest()
+                      for i in range(len(data) // 32 + 1))
+    return bytes(a ^ b for a, b in zip(data, stream))
+
+
+class FlagMqttChannel:
+    &quot;&quot;&quot;기능을 플래그로 켜고 끄는 전송 채널.&quot;&quot;&quot;
+
+    def __init__(self, compress: bool = False, encrypt: bool = False,
+                 batch_size: int = 1, log: bool = False) -&gt; None:
+        &quot;&quot;&quot;플래그를 받는다. 기능이 하나 늘 때마다 이 목록도 는다.&quot;&quot;&quot;
+        # ⚠ 문제: 새 기능(재시도 등)이 오면 이 클래스를 열어 고쳐야 한다(OCP 위반).
+        self.compress, self.encrypt, self.log = compress, encrypt, log
+        self.batch_size = batch_size
+        self._buffer: list[bytes] = []
+        self.sent_sizes: list[int] = []
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;배치 → 압축 → 암호화 → 로그 → 전송을 한 메서드에서 한다.&quot;&quot;&quot;
+        # 배치: batch_size건이 찰 때까지 모아 두기만 한다.
+        self._buffer.append(payload)
+        if len(self._buffer) &lt; self.batch_size:
+            return
+        data = b&quot;\n&quot;.join(self._buffer)
+        self._buffer.clear()
+        # ⚠ 문제: &quot;압축은 암호화보다 먼저&quot;라는 규칙이 아래 두 if의 줄 순서에만 숨어 있다.
+        if self.compress:
+            data = zlib.compress(data)
+        if self.encrypt:
+            data = toy_encrypt(data)
+        # ⚠ 문제: 로그 위치가 고정되어 &#x27;압축 전 크기&#x27;를 보고 싶어도 볼 수 없다.
+        if self.log:
+            print(f&quot;    [log] {len(data)} bytes&quot;)
+        self.sent_sizes.append(len(data))   # MQTT 전송 흉내
+
+
+def reading(i: int) -&gt; bytes:
+    &quot;&quot;&quot;토양 수분 측정값 하나(JSON 바이트).&quot;&quot;&quot;
+    return json.dumps({&quot;sensor&quot;: &quot;soil-07&quot;, &quot;seq&quot;: i, &quot;moisture&quot;: 31.5 + i % 3}).encode()
+
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;[1] 조합마다 서브클래스를 만들면 필요한 클래스 수:&quot;, 2 ** 4)
+    # 호출하는 쪽은 플래그 네 개의 뜻과 조합 규칙을 모두 알아야 한다.
+    ch = FlagMqttChannel(compress=True, encrypt=True, batch_size=10, log=True)
+    print(&quot;[2] 배치+압축+암호화+로그로 20건 전송 — 동작은 한다&quot;)
+    for i in range(20):
+        ch.send(reading(i))
+    print(f&quot;    전송 크기: {ch.sent_sizes}&quot;)</code></pre></figure>
+<p>동작은 한다. 그러나 문제가 셋 있다.</p>
+<ul>
+  <li><strong><mark class="ans">새 기능마다 이 클래스를 연다.</mark></strong> 압축, 암호화, 배치, 로그는 서로 상관없는 일이다. 그런데 넷 다 <code>send()</code> 한 메서드 안에 들어 있다. 기능 하나를 고치거나 더하려면 모두가 쓰는 이 메서드를 열어야 한다.</li>
+  <li><strong>순서 규칙이 줄 순서에 숨어 있다.</strong> 압축 <code>if</code>와 암호화 <code>if</code>의 자리를 맞바꿔 보자. 결과가 틀리지는 않으니 <mark class="ans">두 if를 맞바꿔도 테스트는 통과하고 크기만 조용히 커진다</mark>. 아무 경고 없이 요금만 오르니 더 위험하다.</li>
+  <li><strong><mark class="ans">위치를 바꿀 수 없다.</mark></strong> "압축하기 전 크기도 로그로 보고 싶다"는 요구가 왔다고 하자. 로그 <code>if</code>는 한 자리에만 있으니, 또 새 플래그를 만들어야 한다. 하위 클래스 방식이었다면 더 나쁘다. 데모 [1]처럼 클래스가 16개 필요하다.</li>
+</ul>
+</section>
+
+<section id="structure">
+<h2>3. 패턴의 구조<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;양파 껍질 비유에서 &#x27;껍질&#x27;과 &#x27;알맹이&#x27;는 각각 코드의 무엇일까?&quot;, &quot;ChannelDecorator에서 나가는 두 화살표(상속, 합성)는 각각 왜 필요할까?&quot;, &quot;래퍼가 다른 래퍼를 또 감쌀 수 있는 이유는 무엇일까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+<p>디자인 패턴을 처음 정리한 네 저자 GoF는 데코레이터의 목적을 이렇게 썼다. <em>"객체에 추가적인 책임을 동적으로 부여한다. 데코레이터는 기능 확장을 위해 서브클래스를 만드는 것에 대한 유연한 대안이다."</em> 풀어 쓰면 이렇다. "프로그램이 도는 중에 객체에 할 일을 더 얹어 준다. 기능을 늘리려고 하위 클래스를 만드는 대신 쓸 수 있는, 더 유연한 방법이다."</p>
+<p>양파를 떠올려 보자. 가운데 알맹이가 있고, 그 위에 같은 모양의 껍질이 한 겹씩 싸여 있다. <mark class="ans">알맹이는 실제로 전송하는 <code>MqttChannel</code>이고, 껍질은 기능 하나씩을 덧붙이는 래퍼</mark>다. 래퍼는 겉싸개라는 뜻이다. 아래 그림과 표에서 역할을 하나씩 보자.</p>
+<figure class="diagram">
+  <svg viewBox="0 0 640 300" role="img" aria-label="데코레이터 구조: MqttChannel과 ChannelDecorator가 Channel을 구현하고, ChannelDecorator는 Channel 하나를 _inner로 가진다. CompressingChannel 등이 ChannelDecorator를 상속한다"><defs>
+<marker id="triangle" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto-start-reverse"><path class="marker-hollow" d="M1 1 L11 6 L1 11 Z"/></marker>
+<marker id="arrow" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="10" markerHeight="10" orient="auto-start-reverse"><path class="marker-fill" d="M1 1 L11 6 L1 11" fill="none" style="fill:none;stroke-width:1.4"/></marker>
+<marker id="diamond" viewBox="0 0 16 10" refX="1" refY="5" markerWidth="16" markerHeight="10" orient="auto-start-reverse"><path class="marker-hollow" d="M1 5 L8 1 L15 5 L8 9 Z"/></marker>
+<marker id="diamond-fill" viewBox="0 0 16 10" refX="1" refY="5" markerWidth="16" markerHeight="10" orient="auto-start-reverse"><path class="marker-fill" d="M1 5 L8 1 L15 5 L8 9 Z"/></marker>
+</defs>
+    <g class="uml-class highlight" transform="translate(220,15)">
+      <rect width="200" height="70"/>
+      <text class="uml-name uml-abstract" x="100" y="24">Channel</text>
+      <line x1="0" y1="34" x2="200" y2="34"/>
+      <text class="uml-member" x="10" y="52">+ send(payload)</text>
+      <text class="uml-member" x="10" y="66">+ flush()</text>
+    </g>
+    <g class="uml-class" transform="translate(40,140)">
+      <rect width="170" height="50"/>
+      <text class="uml-name" x="85" y="30">MqttChannel</text>
+    </g>
+    <g class="uml-class" transform="translate(360,140)">
+      <rect width="200" height="60"/>
+      <text class="uml-name" x="100" y="24">ChannelDecorator</text>
+      <line x1="0" y1="34" x2="200" y2="34"/>
+      <text class="uml-member" x="10" y="52">- _inner: Channel</text>
+    </g>
+    <path class="uml-inherit" d="M125 140 V112 H320 V85" marker-end="url(#triangle)"/>
+    <path class="uml-inherit" d="M460 140 V112 H320"/>
+    <path class="uml-assoc" d="M560 170 H610 V50 H420" marker-end="url(#arrow)" marker-start="url(#diamond)"/>
+    <text class="uml-label" x="470" y="42">_inner (감싸는 대상 1개)</text>
+    <g class="uml-class" transform="translate(300,250)">
+      <rect width="320" height="40"/>
+      <text class="uml-name" x="160" y="25">CompressingChannel · BatchingChannel …</text>
+    </g>
+    <path class="uml-inherit" d="M460 250 V200" marker-end="url(#triangle)"/>
+    <text class="uml-note" x="20" y="40">Component</text>
+    <text class="uml-note" x="40" y="215">Concrete Component</text>
+    <text class="uml-note" x="40" y="275">Concrete Decorator →</text>
+  </svg>
+  <figcaption>그림 6-1. 데코레이터에 나오는 클래스들. ChannelDecorator는 그 자신도 Channel이면서, 안쪽에 Channel을 하나 들고 있다.</figcaption>
+</figure>
+<div class="table-wrap"><table>
+  <thead><tr><th>역할</th><th>이 장의 클래스</th><th>하는 일</th></tr></thead>
+  <tbody>
+    <tr><td>Component</td><td><code>Channel</code></td><td>진짜 채널과 <dfn class="term" id="term-wrapper" data-term="wrapper" title="다른 객체나 함수를 감싸 호출을 받아 전달하면서 인터페이스를 바꾸거나(어댑터) 책임을 덧붙이는(데코레이터) 객체·함수.">래퍼</dfn>(다른 객체를 감싸고, 받은 호출을 그 객체에 전해 주는 객체)가 똑같이 갖춰야 할 메서드(<code>send</code>, <code>flush</code>)를 정한다.</td></tr>
+    <tr><td>Concrete Component</td><td><code>MqttChannel</code></td><td>알맹이. 실제로 데이터를 보낸다.</td></tr>
+    <tr><td>Decorator</td><td><code>ChannelDecorator</code></td><td>Channel 하나를 감싸고, 기본으로는 받은 호출을 그대로 안쪽에 넘긴다.</td></tr>
+    <tr><td>Concrete Decorator</td><td><code>CompressingChannel</code> 등</td><td>안쪽에 넘기기 전이나 후에 기능 하나를 덧붙인다.</td></tr>
+  </tbody>
+</table></div>
+<p>이 그림에서 가장 중요한 것은 <code>ChannelDecorator</code>에서 나가는 두 화살표다. 둘은 하는 일이 다르다.</p>
+<ul>
+  <li>위로 가는 화살표는 상속이다. <mark class="ans">위로 가는 상속은 <strong>타입을 맞추려고</strong> 쓴다</mark>. "나도 <code>Channel</code>이다"라고 말하는 것이다. 그래서 <mark class="ans">래퍼도 <code>Channel</code>이라서 다른 래퍼가 또 감쌀 수 있다</mark>.</li>
+  <li>옆으로 돌아 올라가는 화살표는 <code>_inner</code> 필드, 곧 합성이다. <mark class="ans">옆의 합성(<code>_inner</code>)은 <strong>기능을 빌려 쓰려고</strong> 쓴다</mark>. "내 안에 <code>Channel</code>이 하나 있으니, 내 일을 마치면 그쪽에 넘긴다"는 뜻이다.</li>
+</ul>
+<p>래퍼가 래퍼를 감싸고, 그 래퍼를 또 다른 래퍼가 감싼다. 이렇게 같은 타입의 객체가 같은 타입의 객체를 품고, 그것이 또 같은 타입을 품는 구조를 <dfn class="term" id="term-recursive-composition" data-term="recursive-composition" title="어떤 타입의 객체가 같은 타입의 객체를 품어 몇 겹이든 중첩될 수 있는 구조(데코레이터 체인, 컴포지트 트리).">재귀적 합성</dfn>이라 한다. 러시아 인형 마트료시카처럼, 열어도 열어도 같은 모양이 나온다.</p>
+</section>
+
+<section id="implementation">
+<h2>4. 패턴 적용<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;조립 코드의 중첩을 바깥에서 안쪽으로 읽으면 무엇을 알 수 있을까?&quot;, &quot;데모 [2]에서 같은 두 래퍼의 순서만 바꿨더니 크기가 다섯 배 넘게 차이 났다. 왜일까?&quot;, &quot;쓰는 쪽이 맨 채널인지 다섯 겹 감싼 채널인지 모르는 성질을 무엇이라 부를까? 이 성질이 왜 필요할까?&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+<p class="lead-in">기능 넷이 각각 래퍼 클래스 하나가 된다. 래퍼마다 성격이 조금 다르다. 압축과 암호화는 데이터를 바꿔서 넘긴다. 로그는 데이터를 들여다보고 크기만 적은 뒤 그대로 넘긴다. 배치는 받은 데이터를 바로 넘기지 않고 임시 보관함(버퍼)에 모아 둔다. 맨 아래 조립 부분에는 괄호가 여러 겹 겹쳐 있다. 이 중첩을 <mark class="ans">바깥에서 안쪽으로 읽으면 그것이 처리 순서다</mark>.</p>
+<p class="lead-in">처음 나오는 모양을 미리 읽어 두자.</p>
+<ul>
+  <li><code>self._size, self._buffer = size, []</code>는 두 변수에 한 줄로 대입한다. <code>_size = size</code>와 <code>_buffer = []</code>를 한꺼번에 쓴 것이다.</li>
+  <li><code>super().__init__(inner)</code>는 부모 클래스(<code>ChannelDecorator</code>)의 생성자를 불러 <code>_inner</code>를 채운다.</li>
+  <li>데모 [2]의 <code>outer(inner(sink))</code>에서 <code>outer</code>와 <code>inner</code>는 변수에 담아 둔 클래스다. 클래스도 변수에 담았다가 함수처럼 부를 수 있다.</li>
+  <li>괄호가 겹친 조립 코드는 <strong>객체가 만들어지는 순서는 안쪽부터, 데이터가 지나가는 순서는 바깥부터</strong>다. 가장 안쪽의 <code>mqtt</code>가 먼저 만들어지고, 데이터는 가장 바깥의 배치 래퍼부터 들어간다.</li>
+</ul>
+<figure class="code"><figcaption>패턴 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;06 데코레이터 — 패턴 코드: 같은 Channel 인터페이스를 지키는 래퍼를 겹쳐 쌓는다.
+
+상황: 준호는 기능 하나를 래퍼 클래스 하나로 만든다. 모든 래퍼가 MqttChannel과 같은
+Channel 타입이므로 래퍼를 또 감쌀 수 있다. 농장마다 다른 조합은 클래스가 아니라
+&#x27;감싸는 순서&#x27;로 표현된다. 데모는 (1) 조합 조립, (2) 순서가 결과를 바꾼다는 것을 보인다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+import hashlib
+import json
+import zlib
+from abc import ABC, abstractmethod
+
+
+def toy_encrypt(data: bytes, key: bytes = b&quot;farm-key&quot;) -&gt; bytes:
+    &quot;&quot;&quot;교육용 스트림 암호(순진한 코드와 같다). 실제 제품은 AES-GCM 같은 검증된 방식을 쓴다.&quot;&quot;&quot;
+    stream = b&quot;&quot;.join(hashlib.sha256(key + i.to_bytes(4, &quot;big&quot;)).digest()
+                      for i in range(len(data) // 32 + 1))
+    return bytes(a ^ b for a, b in zip(data, stream))
+
+
+class Channel(ABC):
+    &quot;&quot;&quot;[Component] 실제 채널과 모든 래퍼가 함께 지키는 인터페이스.
+
+    flush()가 여기 있는 이유: 버퍼를 가진 래퍼(배치)가 생기면 &#x27;남은 것을 내보내라&#x27;는
+    요청도 체인 끝까지 전달되어야 한다.
+    &quot;&quot;&quot;
+
+    @abstractmethod
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;페이로드 하나를 보낸다.&quot;&quot;&quot;
+
+    @abstractmethod
+    def flush(self) -&gt; None:
+        &quot;&quot;&quot;버퍼에 남은 것을 모두 내보낸다.&quot;&quot;&quot;
+
+
+class MqttChannel(Channel):
+    &quot;&quot;&quot;[Concrete Component] 실제 전송. 브로커 대신 보낸 크기를 기록한다.&quot;&quot;&quot;
+
+    def __init__(self) -&gt; None:
+        &quot;&quot;&quot;전송 기록.&quot;&quot;&quot;
+        self.sent_sizes: list[int] = []
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;MQTT publish 흉내.&quot;&quot;&quot;
+        self.sent_sizes.append(len(payload))
+
+    def flush(self) -&gt; None:
+        &quot;&quot;&quot;버퍼가 없으니 할 일이 없다.&quot;&quot;&quot;
+
+
+class ChannelDecorator(Channel):
+    &quot;&quot;&quot;[Decorator] Channel이면서(상속, 다른 래퍼가 나를 감쌀 수 있게) Channel을 하나 가진다(합성).
+
+    기본 동작은 모두 안쪽으로 넘기기. 구체 래퍼는 바꿀 메서드만 다시 쓴다.
+    &quot;&quot;&quot;
+
+    def __init__(self, inner: Channel) -&gt; None:
+        &quot;&quot;&quot;감쌀 채널. 무엇을 감쌀지는 실행 중에 정한다.&quot;&quot;&quot;
+        self._inner = inner
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;그대로 넘긴다.&quot;&quot;&quot;
+        self._inner.send(payload)
+
+    def flush(self) -&gt; None:
+        &quot;&quot;&quot;flush도 반드시 넘긴다. 빠뜨리면 안쪽 배치 버퍼가 영영 안 비워진다.&quot;&quot;&quot;
+        self._inner.flush()
+
+
+class CompressingChannel(ChannelDecorator):
+    &quot;&quot;&quot;[Concrete Decorator] 압축. 이 클래스는 zlib 말고는 모른다(SRP).&quot;&quot;&quot;
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;압축한 뒤 안쪽으로 넘긴다.&quot;&quot;&quot;
+        self._inner.send(zlib.compress(payload, 9))
+
+
+class EncryptingChannel(ChannelDecorator):
+    &quot;&quot;&quot;[Concrete Decorator] 암호화.&quot;&quot;&quot;
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;암호화한 뒤 안쪽으로 넘긴다.&quot;&quot;&quot;
+        self._inner.send(toy_encrypt(payload))
+
+
+class BatchingChannel(ChannelDecorator):
+    &quot;&quot;&quot;[Concrete Decorator] size건을 모아 한 번에 보낸다. 상태(버퍼)를 가진 래퍼.&quot;&quot;&quot;
+
+    def __init__(self, inner: Channel, size: int) -&gt; None:
+        &quot;&quot;&quot;배치 크기와 버퍼.&quot;&quot;&quot;
+        super().__init__(inner)
+        self._size, self._buffer = size, []
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;버퍼가 차면 묶어서 내보낸다.&quot;&quot;&quot;
+        self._buffer.append(payload)
+        if len(self._buffer) &gt;= self._size:
+            self.flush()
+
+    def flush(self) -&gt; None:
+        &quot;&quot;&quot;내 버퍼를 먼저 비우고 나서 안쪽에 flush를 전한다(순서가 바뀌면 데이터가 갇힌다).&quot;&quot;&quot;
+        if self._buffer:
+            self._inner.send(b&quot;\n&quot;.join(self._buffer))
+            self._buffer.clear()
+        self._inner.flush()
+
+
+class LoggingChannel(ChannelDecorator):
+    &quot;&quot;&quot;[Concrete Decorator] 지나가는 크기만 기록한다(관찰형 — 데이터를 바꾸지 않는다).&quot;&quot;&quot;
+
+    def __init__(self, inner: Channel, label: str) -&gt; None:
+        &quot;&quot;&quot;label 덕분에 같은 래퍼를 체인의 여러 위치에 꽂을 수 있다.&quot;&quot;&quot;
+        super().__init__(inner)
+        self._label = label
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;기록하고 그대로 넘긴다.&quot;&quot;&quot;
+        print(f&quot;    [log:{self._label}] {len(payload)} bytes&quot;)
+        self._inner.send(payload)
+
+
+def reading(i: int) -&gt; bytes:
+    &quot;&quot;&quot;토양 수분 측정값 하나(JSON 바이트).&quot;&quot;&quot;
+    return json.dumps({&quot;sensor&quot;: &quot;soil-07&quot;, &quot;seq&quot;: i, &quot;moisture&quot;: 31.5 + i % 3}).encode()
+
+
+if __name__ == &quot;__main__&quot;:
+    print(&quot;[1] 배치(10) → 로그(압축 전) → 압축 → 로그(압축 후) → 암호화 → MQTT, 15건&quot;)
+    mqtt = MqttChannel()
+    # 바깥 래퍼가 먼저 실행된다. 바깥에서 안쪽으로 읽으면 그것이 처리 순서다.
+    farm = BatchingChannel(LoggingChannel(CompressingChannel(LoggingChannel(
+        EncryptingChannel(mqtt), &quot;압축 후&quot;)), &quot;압축 전&quot;), size=10)
+    for i in range(15):
+        farm.send(reading(i))
+    farm.flush()   # 남은 5건은 flush가 체인을 타고 내려가 내보낸다
+    print(f&quot;    MQTT가 받은 크기: {mqtt.sent_sizes}&quot;)
+
+    print(&quot;[2] 같은 두 래퍼, 순서만 바꾸기 (10건 한 묶음)&quot;)
+    for name, ch_type in [(&quot;압축→암호화&quot;, (CompressingChannel, EncryptingChannel)),
+                          (&quot;암호화→압축&quot;, (EncryptingChannel, CompressingChannel))]:
+        sink = MqttChannel()
+        outer, inner = ch_type
+        chain = BatchingChannel(outer(inner(sink)), size=10)
+        for i in range(10):
+            chain.send(reading(i))
+        print(f&quot;    {name}: {sink.sent_sizes[0]} bytes&quot;)</code></pre></figure>
+<p>어디를 보면 될까?</p>
+<ul>
+  <li><code>ChannelDecorator</code>: "받은 호출을 안쪽에 그대로 넘긴다"는 기본 동작을 여기에 한 번만 써 둔다. 그러면 각 래퍼는 자기가 바꿀 메서드만 고쳐 쓰면 된다. 특히 <code>flush()</code>를 넘기는 코드를 빠뜨리면, 안쪽에 있는 배치 래퍼의 보관함이 영영 비워지지 않는다.</li>
+  <li><code>BatchingChannel.flush()</code>: 자기 보관함에 남은 것을 먼저 안쪽으로 내보낸 뒤, <code>flush()</code>를 안쪽에도 전한다. 데모 [1]의 마지막 5건이 이렇게 나간다.</li>
+  <li>데모 [1]의 로그 두 줄: 같은 <code>LoggingChannel</code> 클래스를 두 자리에 꽂았다. 한 번은 압축 바깥에, 한 번은 압축 안쪽에. 그래서 압축 전 크기와 압축 후 크기를 함께 본다. 플래그 방식에서는 할 수 없던 일이다.</li>
+  <li>데모 [2]: 같은 두 래퍼를 순서만 바꿨는데 크기가 다섯 배 넘게 차이 난다. 왜일까? 압축은 데이터 안의 되풀이되는 부분을 짧게 줄이는 일이다. 그런데 <mark class="ans">암호문은 무작위처럼 보여 압축할 반복이 없다</mark>. 그러니 압축을 먼저 하고 암호화를 나중에 해야 한다.</li>
+</ul>
+<div class="callout"><strong>데모 [1]을 한 줄씩 풀면</strong> (15건을 보내고, 배치 크기는 10)
+  <ol>
+    <li><code>farm.send()</code>를 처음 9번 부르면, 가장 바깥의 배치 래퍼가 보관함에 쌓기만 한다. 안쪽으로는 아무것도 내려가지 않는다.</li>
+    <li>10번째에 보관함이 차면, 10건을 한 덩어리(499바이트)로 묶어 안쪽으로 보낸다.</li>
+    <li>"압축 전" 로그가 <code>499 bytes</code>를 찍는다. 이어서 압축 래퍼가 크기를 줄이고, "압축 후" 로그가 <code>94 bytes</code>를 찍는다.</li>
+    <li>암호화 래퍼는 길이를 바꾸지 않는다. 그래서 MQTT 채널이 받은 크기로 94를 적는다.</li>
+    <li>11~15번째 5건은 다시 보관함에만 쌓인다.</li>
+    <li><code>farm.flush()</code>가 남은 5건(254바이트, 압축 후 77바이트)을 같은 길로 내려보낸다. 그리고 안쪽 래퍼들에도 <code>flush()</code>를 전한다. 그래서 마지막 출력이 <code>[94, 77]</code>이다.</li>
+  </ol>
+</div>
+<p>코드를 쓰는 쪽은 자기가 받은 것이 맨 채널인지, 다섯 겹 감싼 채널인지 모른다. 그냥 <code>send()</code>를 부를 뿐이다. 이렇게 <mark class="ans">감싼 객체가 원래 객체와 똑같이 보여 쓰는 쪽이 차이를 알 필요가 없는 성질</mark>을 <dfn class="term" id="term-transparency" data-term="transparency" title="대리 객체가 실제 객체와 완전히 똑같이 보여서, 클라이언트가 그 차이를 알 수도 알 필요도 없는 성질.">투명성</dfn>이라 한다. 이 성질이 있어야 쓰는 쪽 코드를 고치지 않고 겹을 더하거나 뺄 수 있다.</p>
+<p>주의할 점도 두 가지 있다. 첫째, 래퍼들은 서로를 모른다. 그런데 함께 내는 결과는 순서에 달려 있다. 그러니 순서가 중요하다면, 그 규칙을 조립 코드 옆 주석이나 설정을 검사하는 코드로 눈에 보이게 적어 두어야 한다. 둘째, 감싼 객체는 원래 객체와 다른 객체다. 누군가 원래의 <code>mqtt</code>를 직접 들고 있다면, 그 코드는 래퍼를 모두 건너뛰고 바로 보낼 수 있다.</p>
+<div class="callout"><strong>왜 래퍼를 겹칠까? 플래그나 하위 클래스면 안 될까?</strong> 플래그 방식은 기능이 늘 때마다 <code>send()</code> 한 메서드를 고치게 하고, 순서 규칙이 줄 순서에 숨는다. 하위 클래스 방식은 조합마다 클래스가 하나씩 필요해서, 기능이 넷이면 열여섯 개가 된다(2절). 래퍼 방식은 기능마다 클래스가 하나뿐이다. 조합은 <em>끼우는 순서</em>로 정하니 클래스가 늘지 않는다. 한 가지 헷갈릴 수 있는 점도 짚어 두자. <code>ChannelDecorator</code>는 <code>Channel</code>을 상속하면서, 동시에 <code>Channel</code>을 필드로 하나 더 갖는다. 둘은 역할이 다르다. 상속은 "나도 <code>Channel</code>이다"를 뜻한다. 그래서 다른 래퍼가 나를 감쌀 수 있다. 필드는 "내 안에 <code>Channel</code>이 하나 있다"를 뜻한다. 그래서 그쪽에 일을 넘긴다.</div>
+</section>
+
+<section id="pythonic">
+<h2>5. 파이썬다운 변형<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;send 하나짜리라면 클래스 없이 어떻게 같은 일을 할 수 있을까?&quot;, &quot;@ 문법은 설정 파일로 조합을 바꾸고 싶다는 요구에 왜 맞지 않을까?&quot;, &quot;함수 래퍼 대신 클래스가 더 나은 경우는 언제일까? (예: 배치)&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+<p>선배 미정이 물었다. "메서드가 <code>send</code> 하나뿐이면 함수를 감싸면 되잖아. 파이썬엔 <code>@</code>도 있고."</p>
+<div class="callout"><strong>4절(패턴 적용)과 5절(파이썬다운 변형)은 무엇이 다를까</strong> 목적은 같다. 기능 하나를 겹 하나로 만들어 순서대로 쌓는 것이다. 4절은 <strong>클래스</strong>로 했다. <code>send</code>와 <code>flush</code> 두 메서드를 다룰 수 있고, 배치처럼 보관함 같은 값을 기억하는 래퍼도 만들 수 있다. 5절은 <strong>함수</strong>로 한다. <mark class="ans">함수를 받아 함수를 돌려주므로</mark>, 메서드가 하나뿐인 경우에만 맞는다. 기억할 값이 필요하면 다시 클래스로 돌아간다. 또 <code>@</code>는 "함수를 정의하는 순간 한 번 감싸고 그대로 굳히는" 문법이다. 그래서 프로그램이 도는 중에 조합을 바꾸는 4절의 장점과는 다르다.</div>
+<p class="lead-in">아래 코드는 세 가지를 차례로 보여 준다. (1) <code>Send</code>라는 함수 모양을 Component로 삼은 함수 래퍼, (2) <dfn class="term" id="term-decorator-syntax" data-term="decorator-syntax" title="정의 바로 위에 `@deco`를 쓰면 정의 직후 `f = deco(f)`로 이름을 다시 묶는 문법 설탕; 결과가 무엇이어야 하는지는 강제하지 않으므로 GoF 데코레이터 패턴과는 범주가 다르다."><code>@</code> 문법</dfn>, (3) 설정 목록을 보고 프로그램이 도는 중에 래퍼를 조립하는 <code>build_chain()</code>이다. <code>@</code> 문법은 이렇게 동작한다. 함수 정의 바로 위에 <code>@이름</code>을 붙이면, 파이썬은 함수를 만들자마자 그 함수를 <code>이름</code>에 넘긴다. 그리고 돌려받은 결과를 원래 함수 이름에 다시 붙인다. <dfn class="term" id="term-functools-reduce" data-term="functools-reduce" title="이항 함수를 시퀀스에 왼쪽부터 차례로 적용해 하나의 값으로 접는 함수; 래퍼 목록을 한 체인으로 조립하는 데 쓸 수 있다."><code>functools.reduce</code></dfn>는 목록의 값을 하나씩 차례로 꺼내, 두 값을 받는 함수로 계속 합쳐 하나로 만드는 함수다.</p>
+<p class="lead-in">타입 힌트 읽는 법도 적어 둔다.</p>
+<ul>
+  <li><code>Send = Callable[[bytes], None]</code>: 맨 끝이 돌려주는 값(<code>None</code>)이고, 앞 대괄호가 받는 인자 목록(<code>bytes</code> 하나)이다. 곧 <strong>바이트를 받아 아무것도 돌려주지 않는 함수</strong>다.</li>
+  <li><code>compressed(send: Send) -&gt; Send</code>: 그런 함수를 받아서 같은 모양의 함수를 돌려준다. 들어가는 모양과 나오는 모양이 같으니 몇 겹이든 겹칠 수 있다.</li>
+  <li><code>logged("debug")</code>처럼 설정값이 필요한 래퍼는 한 겹 더 깊다. <code>logged</code>가 먼저 "래퍼를 만드는 함수"를 돌려주고, 그 함수가 진짜 래퍼를 만든다.</li>
+  <li><code>@logged("debug")</code> 아래에 <code>@compressed</code>가 있으면 함수에 <strong>가까운 것부터</strong> 감싼다. 압축이 안쪽, 로그가 바깥이다.</li>
+</ul>
+<figure class="code"><figcaption>파이썬다운 변형</figcaption><pre><code class="language-python">&quot;&quot;&quot;06 데코레이터 — 파이썬다운 변형: 함수 래퍼, @ 문법, 설정 목록으로 체인 조립.
+
+상황: 선배 미정이 묻는다. &quot;send 하나짜리면 함수를 감싸면 되잖아. 파이썬엔 @도 있고.&quot;
+이 코드는 (1) 같은 의도를 함수로 구현하고, (2) @ 문법이 그 함수를 정의 시점에
+적용한다는 것, (3) 설정 파일의 이름 목록을 reduce로 접어 실행 중에 체인을 만드는 것을 보인다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+import zlib
+from functools import reduce
+from typing import Callable
+
+Send = Callable[[bytes], None]   # [Component] 메서드 하나짜리 인터페이스면 &#x27;함수 타입&#x27;이 곧 인터페이스다
+
+
+def compressed(send: Send) -&gt; Send:
+    &quot;&quot;&quot;[Concrete Decorator] Send를 받아 Send를 돌려준다. 같은 모양이라 몇 겹이든 감쌀 수 있다.&quot;&quot;&quot;
+    def wrapper(payload: bytes) -&gt; None:
+        &quot;&quot;&quot;압축한 뒤 안쪽 함수에 넘긴다.&quot;&quot;&quot;
+        send(zlib.compress(payload))
+    return wrapper
+
+
+def logged(label: str) -&gt; Callable[[Send], Send]:
+    &quot;&quot;&quot;설정(label)이 필요한 래퍼는 &#x27;래퍼를 만드는 함수&#x27;가 된다 — 한 겹 더 감싼다.&quot;&quot;&quot;
+    def deco(send: Send) -&gt; Send:
+        &quot;&quot;&quot;label을 기억하는 래퍼를 만든다.&quot;&quot;&quot;
+        def wrapper(payload: bytes) -&gt; None:
+            &quot;&quot;&quot;크기를 기록하고 그대로 넘긴다.&quot;&quot;&quot;
+            print(f&quot;    [log:{label}] {len(payload)} bytes&quot;)
+            send(payload)
+        return wrapper
+    return deco
+
+
+def mqtt_send(payload: bytes) -&gt; None:
+    &quot;&quot;&quot;[Concrete Component] 실제 전송 흉내.&quot;&quot;&quot;
+    print(f&quot;    MQTT ← {len(payload)} bytes&quot;)
+
+
+# (2) @ 문법: 아래 정의는 debug_send = logged(&quot;debug&quot;)(compressed(debug_send))와 같다.
+@logged(&quot;debug&quot;)
+@compressed
+def debug_send(payload: bytes) -&gt; None:
+    &quot;&quot;&quot;디버그 포트로 보내기. 조합이 소스 코드에 고정된다.&quot;&quot;&quot;
+    mqtt_send(payload)
+
+
+# (3) 설정 파일의 문자열 목록 → 래퍼 함수. 새 기능은 함수 하나 + 항목 하나로 끝난다.
+DECORATORS: dict[str, Callable[[Send], Send]] = {
+    &quot;compress&quot;: compressed, &quot;log&quot;: logged(&quot;config&quot;),
+}
+
+
+def build_chain(names: list[str], sink: Send) -&gt; Send:
+    &quot;&quot;&quot;목록의 첫 이름이 가장 바깥이 되도록 뒤집어서 안쪽부터 감싼다.&quot;&quot;&quot;
+    return reduce(lambda inner, name: DECORATORS[name](inner), reversed(names), sink)
+
+
+if __name__ == &quot;__main__&quot;:
+    data = b&#x27;{&quot;sensor&quot;: &quot;soil-07&quot;, &quot;moisture&quot;: 31.5}&#x27; * 10
+    print(&quot;[1] 함수 래퍼를 직접 겹치기: 로그 → 압축 → 전송&quot;)
+    logged(&quot;raw&quot;)(compressed(mqtt_send))(data)
+    print(&quot;[2] @ 문법으로 정의 시점에 감싼 함수&quot;)
+    debug_send(data)
+    print(&quot;[3] 설정 [&#x27;log&#x27;, &#x27;compress&#x27;]로 실행 중에 체인 조립&quot;)
+    build_chain([&quot;log&quot;, &quot;compress&quot;], mqtt_send)(data)</code></pre></figure>
+<ul>
+  <li><strong>함수 래퍼도 GoF가 말한 목적을 그대로 따른다.</strong> 같은 모양(<code>Send</code>)을 받아 같은 모양을 돌려주고, 기능 하나를 덧붙이며, 몇 겹이든 겹친다. 다만 <mark class="ans">배치처럼 <code>send</code>와 <code>flush</code>가 버퍼를 함께 써야 하면 클래스가 낫다</mark>. 메서드 둘이 같은 보관함을 나눠 써야 하는데, 함수 하나로는 그것을 담기 어렵기 때문이다. 실제 프로젝트에서는 안쪽 <code>wrapper</code> 함수에 <dfn class="term" id="term-functools-wraps" data-term="functools-wraps" title="래퍼 함수가 원래 함수의 `__name__`·`__doc__` 등을 물려받고 `__wrapped__`로 원본에 닿게 해 주는 데코레이터."><code>functools.wraps</code></dfn>를 붙인다. 감싼 함수가 원래 함수의 이름과 설명(docstring)을 물려받게 해 주는 도구다.</li>
+  <li><strong><code>@</code> 문법은 패턴이 아니라 문법이다.</strong> 데모 [2]의 <code>debug_send</code>는 정의되는 순간 감싸진다. 그래서 <mark class="ans">조합이 소스 코드에 박혀</mark> 버린다. "설정 파일로 조합을 바꾸고 싶다"는 요구에는 맞지 않는다. 그럴 때는 데모 [3]처럼 래퍼 함수만 가져와서 프로그램이 도는 중에 조립한다. 또 함수를 감싸지 않고 어딘가에 이름만 등록하는 <code>@</code>도 흔하다. 그러니 <code>@</code>를 썼다고 곧 GoF 데코레이터는 아니다.</li>
+</ul>
+<div class="callout"><strong>데모 [3]의 <code>build_chain(["log", "compress"], mqtt_send)</code>를 풀면</strong> 목록의 첫 이름이 가장 바깥이 되어야 한다. 그런데 감싸기는 안쪽부터 해야 한다. 그래서 <code>reversed</code>로 목록을 뒤집어 <em>안쪽부터</em> 감싼다.
+  <ol>
+    <li>시작값은 <code>sink</code>(= <code>mqtt_send</code>)다. 뒤집은 목록은 <code>["compress", "log"]</code>이다.</li>
+    <li><code>"compress"</code>: <code>compressed(mqtt_send)</code>를 만든다. 전송 함수를 압축으로 한 겹 감쌌다.</li>
+    <li><code>"log"</code>: <code>logged("config")(위 결과)</code>를 만든다. 그 위를 로그로 한 겹 더 감쌌다. 최종 순서는 "로그 → 압축 → 전송"이다.</li>
+    <li>이 함수에 데이터를 넣으면 로그가 원래 크기(390바이트)를 찍고, 압축된 뒤 MQTT에 51바이트가 도착한다.</li>
+  </ol>
+</div>
+</section>
+
+<section id="tradeoffs">
+<h2>6. 트레이드오프와 관련 패턴<button type="button" class="focus-q" aria-haspopup="dialog" aria-label="이 절을 읽으며 생각할 질문 보기" title="읽으며 생각할 질문" data-questions="[&quot;클래스 수가 조합 수(2ⁿ)가 아니라 기능 수(n)만큼이라는 것은 무슨 뜻일까?&quot;, &quot;쓰지 말아야 할 때 세 가지 중 하나를 골라 이유를 설명해 보자.&quot;, &quot;어댑터(5장), 프록시(9장), 컴포지트(7장)와 어떻게 다른지 한 줄씩 말해 보자.&quot;]"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 9a3 3 0 1 1 4.5 2.6c-1 .6-1.5 1.2-1.5 2.4"/><circle cx="12" cy="18.2" r=".6" fill="currentColor"/></svg></button></h2>
+<h3>얻는 것</h3>
+<ul>
+  <li><mark class="ans">클래스 수가 조합 수(2<sup>n</sup>)가 아니라 기능 수(n)만큼이다.</mark> 기능이 넷이면 하위 클래스 방식은 16개가 필요하지만, 래퍼 방식은 4개면 된다. 기능이 하나 늘 때마다 하위 클래스 방식은 두 배가 되고, 래퍼 방식은 하나만 는다.</li>
+  <li>어떤 기능을 어떤 순서로 쓸지를 프로그램이 도는 중에, 설정으로 정할 수 있다.</li>
+</ul>
+<h3>쓰지 말아야 할 때</h3>
+<ul>
+  <li><strong>조합이 늘 같을 때.</strong> 모든 농장이 언제나 압축과 암호화만 쓴다면, <code>send()</code> 안에 두 줄을 쓰는 편이 더 읽기 쉽다. 바꿀 일이 없는 것을 위해 겹을 만들 필요는 없다.</li>
+  <li><strong>덧붙일 기능이 감싼 객체의 속사정을 알아야 할 때.</strong> <mark class="ans">래퍼는 공개 인터페이스만 본다</mark>. 래퍼는 바깥에서 <code>send()</code>를 부를 수 있을 뿐, 안쪽 객체가 일하는 방법 자체는 바꿀 수 없다. 속의 동작을 바꿔 끼워야 한다면 전략 패턴(10장)이 맞다.</li>
+  <li><strong>메서드가 너무 많을 때.</strong> 메서드가 스무 개라면 모든 래퍼가 스무 개를 다 넘겨 주어야 한다. 감쌀 대상의 메서드 수부터 줄인다.</li>
+</ul>
+<h3>헷갈리는 패턴</h3>
+<ul>
+  <li><mark class="ans">어댑터(5장)는 인터페이스를 <strong>바꾸고</strong>, 데코레이터는 <strong>그대로 둔다</strong></mark>. 겉모양이 그대로이기 때문에 데코레이터는 여러 겹 겹칠 수 있다.</li>
+  <li>프록시(9장)는 생김새가 거의 같다. 하지만 <mark class="ans">목적이 <strong>접근 통제</strong>다</mark>. 누가 언제 쓸 수 있는지를 지킨다. 데코레이터의 목적은 <strong>기능 덧붙이기</strong>다.</li>
+  <li>컴포지트(7장)는 안쪽에 자식을 여럿 가진다. 데코레이터는 안쪽에 하나만 가지니, <mark class="ans">자식이 하나뿐인 컴포지트처럼 보인다</mark>.</li>
+</ul>
+  <p class="term-note"><strong>연습문제 전에 알아 둘 말.</strong> <dfn class="term" id="term-dataclasses-field" data-term="dataclasses-field" title="데이터클래스 필드의 세부 옵션을 지정하는 함수; `default_factory=list`는 인스턴스마다 새 빈 리스트를 기본값으로 만든다(가변 기본값 공유 방지)."><code>field(default_factory=…)</code></dfn>는 데이터클래스 필드의 기본값을 객체마다 새로 만들게 하는 설정이다. <dfn class="term" id="term-declarative" data-term="declarative" title="&#x27;어떻게&#x27;의 절차 대신 &#x27;무엇&#x27;을 원하는지를 기술하는 방식.">선언적</dfn>이란 "어떻게 할지"보다 "무엇을 원하는지"를 적는 방식이다. <dfn class="term" id="term-health-check" data-term="health-check" title="서비스가 살아 있는지 확인하려고 주기적으로 호출하는 점검 요청·엔드포인트.">헬스 체크</dfn>는 서비스가 살아 있는지 보려고 주기적으로 보내는 점검 요청이다. <dfn class="term" id="term-allowlist" data-term="allowlist" title="허용할 값·패턴을 명시해 그 밖의 것은 모두 거부하는 검사 방식.">화이트리스트</dfn>는 허용할 것만 적어 두고 나머지는 모두 거부하는 방식이다.</p>
+</section>
+
+<section id="exercises">
+<h2>7. 연습문제</h2>
+
+<div class="exercise" id="ex1">
+  <h3><span class="ex-tag">개념</span> 문제 1. 순서가 바뀐 체인</h3>
+  <p>래퍼를 겹겹이 이어 붙인 것을 체인이라 하자. 두 체인을 만든다. 둘 다 가장 바깥에는 배치 래퍼(10건씩 묶기)를 둔다. 그 안쪽에 압축과 암호화를 감싸는데, 순서만 다르게 한다. (가)는 압축→암호화, (나)는 암호화→압축 순서다. 두 체인에 측정값을 100건씩 보낸다.</p>
+  <ol>
+    <li>각 체인이 모두 몇 바이트를 보냈는지 실행해서 확인하라.</li>
+    <li>왜 차이가 나는지 한두 문장으로 설명하라. "데이터 안에 줄일 수 있는 정보가 얼마나 남아 있는가"의 관점에서 설명한다.</li>
+    <li>배치 래퍼를 압축 <em>안쪽</em>으로 옮기면 어떻게 될지 먼저 예측하고, 실행해서 확인하라. 이렇게 하면 한 건씩 따로 압축한 뒤에 묶게 된다.</li>
+  </ol>
+  <details class="solution">
+    <summary>해설 보기</summary>
+    <p>먼저 압축이 하는 일을 떠올리자. 압축은 데이터 안에서 <strong>되풀이되는 부분(<dfn class="term" id="term-redundancy" data-term="redundancy" title="데이터 안의 반복되는 부분; 압축은 이를 짧은 참조로 바꾸는 일이라 중복성이 없는 암호문은 압축되지 않는다.">중복성</dfn>)</strong>을 찾아, "앞에 나온 그것과 같음" 같은 짧은 표시로 바꾸는 일이다. 센서 JSON에는 <code>"sensor": "soil-07"</code> 같은 글자가 계속 되풀이된다. 그래서 잘 줄어든다.</p>
+    <p>암호문은 사정이 다르다. 좋은 암호문은 무작위로 뽑은 바이트와 구별되지 않아야 한다. 그러니 되풀이되는 부분이 사라진다. 암호화한 뒤에 압축하면 줄일 것이 없다. 오히려 압축 형식이 앞에 붙이는 머리 정보와 <dfn class="term" id="term-checksum" data-term="checksum" title="데이터 손상을 확인하려고 붙이는 짧은 검증 값.">체크섬</dfn>만큼 커진다. 체크섬은 데이터가 망가졌는지 확인하려고 덧붙이는 짧은 확인 값이다. 아래 출력에서 (나)는 원본의 103%가 된다.</p>
+    <p>배치 래퍼의 자리도 같은 이치다. 압축기는 한 번에 보는 데이터가 클수록 되풀이되는 부분을 많이 찾는다. 62바이트짜리 측정값 하나만 압축하면 되풀이가 거의 없다. 머리 정보만 붙어 오히려 손해다. 10건을 묶은 다음 압축하면, 건과 건 사이에 되풀이되는 글자까지 줄일 수 있다.</p>
+    <p><strong>흔한 오답:</strong> "암호화가 데이터를 늘리기 때문이다." 이 예제의 스트림 암호는 길이를 바꾸지 않는다. 실제 표준 암호 AES-GCM도 몇십 바이트(nonce·태그라는 확인용 값)를 덧붙일 뿐이다. 차이를 만드는 것은 길이가 아니라 <em>압축할 거리가 남아 있느냐</em>다.</p>
+    <figure class="code"><figcaption>연습문제 1 해설 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;06 데코레이터 — 연습문제 1 해설: 감싸는 순서에 따라 전송 크기가 어떻게 달라지는가.
+
+상황: 준호의 게이트웨이 설정 파일에서 누군가 compress와 encrypt의 순서를 바꿨다.
+테스트는 모두 통과했지만 그달 LTE 요금이 여섯 배로 뛰었다. 이 코드는 두 순서를
+실제로 실행해 크기를 비교하고, 덤으로 &#x27;배치를 압축 바깥에 두느냐 안쪽에 두느냐&#x27;도 비교한다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+import hashlib
+import json
+import zlib
+from abc import ABC, abstractmethod
+from typing import Callable
+
+
+def toy_encrypt(data: bytes, key: bytes = b&quot;k&quot;) -&gt; bytes:
+    &quot;&quot;&quot;교육용 스트림 암호. 출력이 무작위처럼 보인다는 성질만 필요하다.&quot;&quot;&quot;
+    stream = b&quot;&quot;.join(hashlib.sha256(key + i.to_bytes(4, &quot;big&quot;)).digest()
+                      for i in range(len(data) // 32 + 1))
+    return bytes(a ^ b for a, b in zip(data, stream))
+
+
+class Channel(ABC):
+    &quot;&quot;&quot;[Component] 전송 채널.&quot;&quot;&quot;
+
+    @abstractmethod
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;전송.&quot;&quot;&quot;
+
+    def flush(self) -&gt; None:
+        &quot;&quot;&quot;기본은 할 일 없음. 데코레이터가 재정의해 위임한다.&quot;&quot;&quot;
+
+
+class Sink(Channel):
+    &quot;&quot;&quot;[Concrete Component] 보낸 크기를 합산한다.&quot;&quot;&quot;
+
+    def __init__(self) -&gt; None:
+        &quot;&quot;&quot;누적 바이트 수.&quot;&quot;&quot;
+        self.total = 0
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;크기만 기록.&quot;&quot;&quot;
+        self.total += len(payload)
+
+
+class Wrapper(Channel):
+    &quot;&quot;&quot;[Decorator] 위임 기반 클래스.&quot;&quot;&quot;
+
+    def __init__(self, inner: Channel) -&gt; None:
+        &quot;&quot;&quot;감쌀 채널.&quot;&quot;&quot;
+        self._inner = inner
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;기본 위임.&quot;&quot;&quot;
+        self._inner.send(payload)
+
+    def flush(self) -&gt; None:
+        &quot;&quot;&quot;flush 위임.&quot;&quot;&quot;
+        self._inner.flush()
+
+
+class Compress(Wrapper):
+    &quot;&quot;&quot;[Concrete Decorator] 압축.&quot;&quot;&quot;
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;압축 후 위임.&quot;&quot;&quot;
+        self._inner.send(zlib.compress(payload, 9))
+
+
+class Encrypt(Wrapper):
+    &quot;&quot;&quot;[Concrete Decorator] 암호화.&quot;&quot;&quot;
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;암호화 후 위임.&quot;&quot;&quot;
+        self._inner.send(toy_encrypt(payload))
+
+
+class Batch(Wrapper):
+    &quot;&quot;&quot;[Concrete Decorator] n건 묶음.&quot;&quot;&quot;
+
+    def __init__(self, inner: Channel, n: int) -&gt; None:
+        &quot;&quot;&quot;버퍼 크기와 버퍼.&quot;&quot;&quot;
+        super().__init__(inner)
+        self._n = n
+        self._buf: list[bytes] = []
+
+    def send(self, payload: bytes) -&gt; None:
+        &quot;&quot;&quot;n건이 차면 한 번에.&quot;&quot;&quot;
+        self._buf.append(payload)
+        if len(self._buf) == self._n:
+            self._emit()
+
+    def _emit(self) -&gt; None:
+        &quot;&quot;&quot;버퍼를 한 페이로드로 묶어 안쪽에 넘긴다. &#x27;내보내기&#x27;만 하고 flush는 전파하지 않는다(패턴 코드와 같은 구조).&quot;&quot;&quot;
+        if self._buf:
+            self._inner.send(b&quot;\n&quot;.join(self._buf))
+            self._buf.clear()
+
+    def flush(self) -&gt; None:
+        &quot;&quot;&quot;내 버퍼를 비운 뒤 안쪽으로 flush 전파.&quot;&quot;&quot;
+        self._emit()
+        self._inner.flush()
+
+
+def reading(i: int) -&gt; bytes:
+    &quot;&quot;&quot;센서 측정값 JSON.&quot;&quot;&quot;
+    return json.dumps({&quot;sensor&quot;: &quot;soil-07&quot;, &quot;seq&quot;: i, &quot;moisture&quot;: 31.5 + i % 3, &quot;unit&quot;: &quot;%&quot;}).encode()
+
+
+def measure(build: Callable[[Channel], Channel], n: int = 100) -&gt; int:
+    &quot;&quot;&quot;build(sink)로 체인을 만들고 n건을 보낸 뒤 총 전송 바이트를 돌려준다.&quot;&quot;&quot;
+    sink = Sink()
+    chain = build(sink)
+    for i in range(n):
+        chain.send(reading(i))
+    chain.flush()
+    return sink.total
+
+
+if __name__ == &quot;__main__&quot;:
+    # 기준선: 래퍼 없이 보낸 원본 크기. 이후 비율은 모두 이것에 대한 백분율이다.
+    raw = measure(lambda s: s)
+    print(f&quot;[0] 아무 래퍼 없음: {raw} bytes (100건)&quot;)
+    print(&quot;[1] 압축과 암호화의 순서 (배치 10건이 가장 바깥)&quot;)
+    # 바깥 → 안쪽이 처리 순서다. (가)는 평문을 압축한 뒤 암호화하고,
+    # (나)는 암호문을 압축하려 한다 — 암호문에는 압축기가 찾을 반복이 없다.
+    a = measure(lambda s: Batch(Compress(Encrypt(s)), 10))
+    b = measure(lambda s: Batch(Encrypt(Compress(s)), 10))
+    print(f&quot;    압축→암호화: {a} bytes  ({a / raw:.0%})&quot;)
+    print(f&quot;    암호화→압축: {b} bytes  ({b / raw:.0%})&quot;)
+    print(&quot;[2] 배치의 위치 (압축→암호화 고정)&quot;)
+    # 배치가 압축 &#x27;안쪽&#x27;이면 압축기는 62바이트짜리 측정값 하나씩만 본다.
+    # 건 사이의 반복(같은 필드 이름)을 활용할 기회가 없어 헤더 비용만 남는다.
+    c = measure(lambda s: Compress(Encrypt(Batch(s, 10))))
+    print(f&quot;    배치가 바깥(묶은 뒤 압축): {a} bytes&quot;)
+    print(f&quot;    배치가 안쪽(건별 압축 뒤 묶음): {c} bytes&quot;)</code></pre></figure>
+  </details>
+</div>
+
+<div class="exercise" id="ex2">
+  <h3><span class="ex-tag">리팩터링</span> 문제 2. 플래그 인자 Notifier</h3>
+  <p>들빛팜 관리 앱에서 문자 알림을 보내는 코드다. <code>send</code>를 부르는 곳마다 켜는 플래그 조합이 다르다. 또 "로그를 다시 시도할 때마다 찍을지, 마지막 결과만 찍을지"를 고를 수 없다. 이 코드를 데코레이터 체인(래퍼를 겹겹이 이어 붙인 것)으로 바꿔라. 단, 원래 약속은 지킨다. <code>send</code>는 보내기에 성공했는지를 <code>bool</code>로 돌려준다.</p>
+  <p>코드에 나오는 낱말 두 개를 풀어 둔다. <dfn class="term" id="term-rate-limiting" data-term="rate-limiting" title="일정 시간 안의 호출 횟수를 제한해 과도한 요청을 막는 것.">호출 제한</dfn>은 정해진 시간 안에 부를 수 있는 횟수를 묶어, 너무 자주 보내지 못하게 막는 기능이다. <dfn class="term" id="term-monotonic-clock" data-term="monotonic-clock" title="시스템 시각 조정에 영향받지 않고 단조 증가하는 시계 값(초)을 돌려주는 함수; 경과 시간 측정에 쓴다."><code>time.monotonic()</code></dfn>은 초 단위 시계 값을 돌려준다. 컴퓨터의 시각을 누가 바꿔도 이 값은 늘어나기만 한다. 그래서 "얼마나 지났나"를 잴 때 쓴다.</p>
+<pre><code class="language-python">class Notifier:
+    def __init__(self, sms_api):
+        self._sms_api = sms_api
+        self._last = 0.0                     # 마지막 전송 시각(호출 제한용)
+
+    def send(self, msg, *, with_retry=False, with_log=False, with_rate_limit=False):
+        if with_rate_limit:                  # 1초에 한 번만
+            now = time.monotonic()
+            if now - self._last &lt; 1.0:
+                return False
+            self._last = now
+        if with_log:
+            print("send:", msg)
+        attempts = 3 if with_retry else 1    # 재시도 횟수가 하드코딩
+        for i in range(attempts):
+            try:
+                self._sms_api.post(msg)
+                return True
+            except ConnectionError:
+                if with_log:                 # 로그 플래그가 재시도 로직 안까지 침투
+                    print("retry", i)
+        return False
+</code></pre>
+  <details class="solution">
+    <summary>해설 보기</summary>
+    <p>플래그 셋을 래퍼 셋으로 나눈다. 다시 시도하기는 <code>RetryingNotifier</code>, 로그는 <code>LoggingNotifier</code>, 호출 제한은 <code>RateLimitingNotifier</code>가 맡는다. 실제로 문자를 보내는 알맹이(Concrete Component)는 <code>SmsNotifier</code>다.</p>
+    <p>원래 코드에서는 로그 플래그가 다시 시도하는 반복문 안까지 파고들어 있었다. 이 문제는 <code>LoggingNotifier</code>를 체인의 어디에 끼우느냐로 풀린다. 아래 데모처럼 다시 시도하기 래퍼의 바깥에 하나, 안쪽에 하나를 두면 된다. 안쪽 것은 시도할 때마다 찍고, 바깥 것은 마지막 결과만 찍는다. 두 로그를 한꺼번에 얻는다.</p>
+    <p>나머지 두 가지도 바뀌었다. 코드에 3으로 박혀 있던 시도 횟수는 래퍼를 만들 때 넘기는 값이 되었다. <code>time.monotonic</code>은 바깥에서 시계 함수를 넘겨받는 방식으로 바뀌었다. 그래서 테스트할 때 가짜 시계를 넘기면 실제로 1초를 기다리지 않아도 된다.</p>
+    <p>순서에도 뜻이 있다. 호출 제한은 다시 시도하기 래퍼의 <em>바깥</em>에 둬야 한다. 그래야 "사용자가 한 번 보낸 요청"을 기준으로 횟수를 센다. 안쪽에 두면 다시 시도하는 것까지 횟수에 들어간다. 첫 시도가 실패한 바로 뒤의 재시도는 제한 시간 안이라 모두 막힌다.</p>
+    <p><strong>흔한 오답:</strong> <code>LoggingNotifier</code>가 <code>ConnectionError</code>를 잡아서 <code>False</code>를 돌려주게 만드는 것. 그러면 안쪽에 놓인 로그 래퍼가 예외를 삼켜 버린다. 바깥의 다시 시도하기 래퍼는 예외를 보고 실패를 알아채는데, 예외가 사라졌으니 다시 시도하지 않는다. 로그처럼 들여다보기만 하는 래퍼는 일의 흐름을 바꾸면 안 된다. 그래서 기록만 하고 예외를 그대로 다시 던진다.</p>
+    <figure class="code"><figcaption>연습문제 2 해설 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;06 데코레이터 — 연습문제 2 해설: 플래그 인자 Notifier를 데코레이터 체인으로.
+
+상황: 농장 관리 앱의 알림 모듈 Notifier.send(msg, *, with_retry, with_log, with_rate_limit)는
+플래그 세 개를 받아 한 메서드 안에서 재시도·로그·호출 제한을 처리했다. 호출부마다 플래그
+조합이 달랐고, &quot;로그는 재시도마다 찍어야 하나, 최종 결과만 찍어야 하나&quot; 같은 질문에
+코드가 답하지 못했다. 이 코드는 각 플래그를 같은 Notifier 인터페이스의 래퍼 하나로 바꾼다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Callable
+
+
+class Notifier(ABC):
+    &quot;&quot;&quot;[Component] 알림 전송. 성공 여부를 bool로 돌려준다(원래 코드의 계약을 유지).&quot;&quot;&quot;
+
+    @abstractmethod
+    def send(self, msg: str) -&gt; bool:
+        &quot;&quot;&quot;메시지를 보낸다.&quot;&quot;&quot;
+
+
+class SmsNotifier(Notifier):
+    &quot;&quot;&quot;[Concrete Component] SMS API 호출. 데모를 위해 처음 fail_times번은 연결 오류를 낸다.&quot;&quot;&quot;
+
+    def __init__(self, fail_times: int = 0) -&gt; None:
+        &quot;&quot;&quot;실패 횟수 주입 — 재시도 래퍼를 결정적으로 시험하기 위해서다.&quot;&quot;&quot;
+        self._fail_left = fail_times
+
+    def send(self, msg: str) -&gt; bool:
+        &quot;&quot;&quot;실패 횟수가 남았으면 ConnectionError.&quot;&quot;&quot;
+        if self._fail_left &gt; 0:
+            self._fail_left -= 1
+            raise ConnectionError(&quot;SMS 게이트웨이 응답 없음&quot;)
+        print(f&quot;      (SMS) {msg}&quot;)
+        return True
+
+
+class NotifierDecorator(Notifier):
+    &quot;&quot;&quot;[Decorator] 공통 위임 기반.&quot;&quot;&quot;
+
+    def __init__(self, inner: Notifier) -&gt; None:
+        &quot;&quot;&quot;감쌀 Notifier.&quot;&quot;&quot;
+        self._inner = inner
+
+    def send(self, msg: str) -&gt; bool:
+        &quot;&quot;&quot;기본 위임.&quot;&quot;&quot;
+        return self._inner.send(msg)
+
+
+class RetryingNotifier(NotifierDecorator):
+    &quot;&quot;&quot;[Concrete Decorator] ConnectionError면 최대 attempts번 시도한다.&quot;&quot;&quot;
+
+    def __init__(self, inner: Notifier, attempts: int = 3) -&gt; None:
+        &quot;&quot;&quot;시도 횟수는 래퍼마다 다르게 줄 수 있다(플래그 방식에서는 3이 하드코딩돼 있었다).&quot;&quot;&quot;
+        super().__init__(inner)
+        self._attempts = attempts
+
+    def send(self, msg: str) -&gt; bool:
+        &quot;&quot;&quot;모두 실패하면 False — 원래 코드의 계약과 같다.&quot;&quot;&quot;
+        for _ in range(self._attempts):
+            try:
+                return self._inner.send(msg)
+            except ConnectionError:
+                continue
+        return False
+
+
+class LoggingNotifier(NotifierDecorator):
+    &quot;&quot;&quot;[Concrete Decorator] 시도와 결과를 기록한다.
+
+    체인에서의 위치가 곧 &#x27;무엇을 기록하는가&#x27;를 정한다.
+    Retrying 바깥이면 최종 결과 1줄, 안쪽이면 시도마다 1줄. 원래 코드는 이 선택이 불가능했다.
+    &quot;&quot;&quot;
+
+    def __init__(self, inner: Notifier, label: str = &quot;log&quot;) -&gt; None:
+        &quot;&quot;&quot;로그 접두어.&quot;&quot;&quot;
+        super().__init__(inner)
+        self._label = label
+
+    def send(self, msg: str) -&gt; bool:
+        &quot;&quot;&quot;예외도 기록한 뒤 다시 던진다 — 관찰만 하고 흐름은 바꾸지 않는다.&quot;&quot;&quot;
+        try:
+            ok = self._inner.send(msg)
+        except ConnectionError as e:
+            print(f&quot;    [{self._label}] 실패: {e}&quot;)
+            raise
+        print(f&quot;    [{self._label}] 결과: {ok}&quot;)
+        return ok
+
+
+class RateLimitingNotifier(NotifierDecorator):
+    &quot;&quot;&quot;[Concrete Decorator] interval초 안의 재호출은 보내지 않고 False.
+
+    clock을 주입받는 이유: time.monotonic을 직접 부르면 테스트가 실제로 기다려야 한다.
+    &quot;&quot;&quot;
+
+    def __init__(self, inner: Notifier, interval: float, clock: Callable[[], float]) -&gt; None:
+        &quot;&quot;&quot;간격과 시계.&quot;&quot;&quot;
+        super().__init__(inner)
+        self._interval, self._clock = interval, clock
+        self._last: float | None = None
+
+    def send(self, msg: str) -&gt; bool:
+        &quot;&quot;&quot;간격 안이면 차단.&quot;&quot;&quot;
+        now = self._clock()
+        if self._last is not None and now - self._last &lt; self._interval:
+            print(f&quot;    [rate] 차단: {msg!r}&quot;)
+            return False
+        self._last = now
+        return self._inner.send(msg)
+
+
+if __name__ == &quot;__main__&quot;:
+    t = [0.0]  # 가짜 시계: 리스트에 담아 람다가 바뀐 값을 읽게 한다
+
+    print(&quot;[1] 제한 → 로그(최종) → 재시도 → 로그(시도별) → SMS (처음 2번 실패)&quot;)
+    n = RateLimitingNotifier(
+        LoggingNotifier(RetryingNotifier(LoggingNotifier(SmsNotifier(fail_times=2), &quot;try&quot;), 3), &quot;final&quot;),
+        interval=1.0, clock=lambda: t[0])
+    n.send(&quot;3번 하우스 수분 15% 미만&quot;)
+    t[0] = 0.5
+    n.send(&quot;3번 하우스 수분 14% 미만&quot;)   # 0.5초 뒤 → 차단
+    t[0] = 2.0
+    n.send(&quot;3번 하우스 관수 완료&quot;)
+
+    print(&quot;[2] 재시도만 필요한 호출부 — 같은 클래스, 다른 조합&quot;)
+    print(f&quot;    결과: {RetryingNotifier(SmsNotifier(fail_times=5), 3).send(&#x27;테스트&#x27;)}&quot;)</code></pre></figure>
+  </details>
+</div>
+
+<div class="exercise" id="ex3">
+  <h3><span class="ex-tag">판단</span> 문제 3. 인증을 어디에 붙일까</h3>
+  <p>들빛팜의 웹 관리 화면에 "로그인했는지 확인하기"(인증)를 붙인다. 요구는 이렇다.</p>
+  <ul>
+    <li>대부분의 화면은 로그인해야 볼 수 있다. <code>/health</code>(서버가 살아 있는지 알려 주는 주소)만 누구나 볼 수 있다.</li>
+    <li>물 주는 밸브는 상태를 읽는 요청(GET)은 누구나 할 수 있다. 밸브를 여닫는 요청(POST)은 로그인해야 한다.</li>
+  </ul>
+  <p>방법은 셋이다. (A) 요청을 처리하는 함수(핸들러)마다 <code>@login_required</code>를 붙인다. (B) 앱 전체에 <dfn class="term" id="term-middleware" data-term="middleware" title="웹 앱 등에서 모든 요청이 핸들러에 닿기 전후로 거치게 줄지어 놓은 처리 단계; 사실상 앱 전체에 적용되는 데코레이터 체인이다.">미들웨어</dfn> 목록을 둔다. 미들웨어는 모든 요청이 핸들러에 닿기 전과 후에 차례로 거쳐 가는 처리 단계다. (C) GoF 데코레이터 객체로 감싼다. 어느 방법이 알맞은지 판단하라. 그리고 셋이 각각 GoF 데코레이터의 목적과 어떤 관계인지도 밝혀라.</p>
+  <details class="solution">
+    <summary>해설 보기</summary>
+    <p>먼저 공통점이다. 셋 모두 "부르는 모양은 그대로 두고, 할 일(인증)을 하나 덧붙인다." 그러니 셋 다 데코레이터의 목적을 따른다. 차이는 두 가지다. <strong>어디에 붙일지를 어디서 정하는가, 그리고 아무것도 안 했을 때 기본이 무엇인가.</strong></p>
+    <ul>
+      <li><strong>"대부분 막아 두기"에는 (B) 미들웨어가 맞다.</strong> 보안에서는 기본값이 중요하기 때문이다. 미들웨어를 쓰면 새로 만든 <dfn class="term" id="term-endpoint" data-term="endpoint" title="웹 API에서 요청을 받는 개별 경로(URL)와 그 처리기.">엔드포인트</dfn>도 저절로 보호된다. 엔드포인트는 요청을 받는 URL 주소 하나와 그 주소를 처리하는 함수를 함께 이르는 말이다. 일부러 빼 두지 않는 한 기본이 '보호됨'이 되게 하자는 원칙을 <dfn class="term" id="term-secure-by-default" data-term="secure-by-default" title="명시적으로 예외를 두지 않는 한 기본값이 &#x27;보호됨&#x27;이 되게 하는 설계 원칙.">secure by default</dfn>라 한다. 빼 줄 주소는 허용 목록 하나에 모아 한 곳에서 관리한다. 반면 (A)는 <code>@</code> 한 줄을 깜빡하는 순간 그 화면이 모두에게 열린다. 보안처럼 "빠뜨리면 사고"인 일에는 위험하다. 참고로 미들웨어 목록은 사실상 <code>reduce</code>로 조립한 데코레이터 체인이다(5절의 <code>build_chain()</code>과 같은 방식).</li>
+      <li><strong>(A) 함수에 붙이는 <code>@decorator</code>는 "일부에만" 붙이는 일에 좋다.</strong> 예를 들어 특정 화면만 관리자 권한을 요구하거나, 특정 API만 결과를 저장해 두는 경우다. 함수 정의 바로 위에서 규칙이 보인다는 것이 장점이다.</li>
+      <li><strong>(C) 객체 데코레이터는 밸브처럼 메서드가 여러 개이고, 메서드마다 규칙이 다를 때</strong> 자연스럽다. 함수 하나를 감싸는 방식으로는 "GET은 통과, POST만 검사"를 나타내기 어색하다.</li>
+    </ul>
+    <p>그래서 실제로는 섞어 쓴다. 전체 인증은 (B), 밸브 제어는 (C), 화면별 추가 권한은 (A)다. <strong>흔한 오답:</strong> "파이썬이니까 무조건 <code>@</code>." 쓰기 편한 문법이냐가 기준이 아니다. "빠뜨렸을 때 무슨 일이 생기는가"로 판단해야 한다.</p>
+    <p>해설 코드의 <code>Resource</code>는 <dfn class="term" id="term-rest-resource" data-term="rest-resource" title="REST 방식 웹 API에서 URL로 식별되고 GET·POST 같은 HTTP 메서드로 조작되는 대상.">REST 리소스</dfn>를 흉내 낸 것이다. REST 방식의 웹 API에서는 다룰 대상마다 URL 주소가 하나씩 있고, GET(읽기)·POST(바꾸기) 같은 요청 종류로 그 대상을 다룬다. 이 대상을 REST 리소스라 한다.</p>
+    <figure class="code"><figcaption>연습문제 3 해설 코드</figcaption><pre><code class="language-python">&quot;&quot;&quot;06 데코레이터 — 연습문제 3 해설: 웹 핸들러에 &#x27;인증 확인&#x27;을 붙이는 세 가지 방법.
+
+상황: 농장 관리 웹 콘솔에 인증을 붙여야 한다. 대부분의 화면은 로그인이 필요하지만
+/health 같은 몇몇 엔드포인트는 공개다. 후보는 (A) 함수 @decorator, (B) 미들웨어 리스트,
+(C) GoF 데코레이터 객체. 이 코드는 셋을 같은 요청으로 실행해 보인다.
+세 방법 모두 &#x27;같은 호출 모양을 유지한 채 책임을 덧붙인다&#x27;는 데코레이터 의도를 구현한다.
+차이는 &#x27;어디서, 언제 적용 범위를 정하는가&#x27;다.
+&quot;&quot;&quot;
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from functools import reduce, wraps
+from typing import Callable
+
+
+@dataclass
+class Request:
+    &quot;&quot;&quot;간단한 요청 객체.&quot;&quot;&quot;
+
+    path: str
+    user: str | None = None
+    headers: dict[str, str] = field(default_factory=dict)
+
+
+Handler = Callable[[Request], str]
+&quot;&quot;&quot;[Component] 핸들러의 모양: 요청 → 응답 문자열.&quot;&quot;&quot;
+
+
+# --- (A) 함수 @decorator: 핸들러 &#x27;정의 지점&#x27;에서 선언 -----------------------
+
+def login_required(handler: Handler) -&gt; Handler:
+    &quot;&quot;&quot;[Concrete Decorator] 로그인하지 않았으면 401.
+
+    장점: 핸들러 코드 바로 위에서 &#x27;이 화면은 인증 필요&#x27;가 보인다(선언적, 지역적).
+    단점: 빠뜨리기 쉽다. 새 핸들러에 @를 깜빡하면 기본값이 &#x27;공개&#x27;가 된다.
+    &quot;&quot;&quot;
+    @wraps(handler)
+    def wrapper(req: Request) -&gt; str:
+        &quot;&quot;&quot;인증 확인 후 위임.&quot;&quot;&quot;
+        if req.user is None:
+            return &quot;401 Unauthorized&quot;
+        return handler(req)
+    return wrapper
+
+
+@login_required
+def dashboard(req: Request) -&gt; str:
+    &quot;&quot;&quot;대시보드(인증 필요).&quot;&quot;&quot;
+    return f&quot;200 {req.user}의 대시보드&quot;
+
+
+def health(req: Request) -&gt; str:
+    &quot;&quot;&quot;헬스 체크(공개).&quot;&quot;&quot;
+    return &quot;200 ok&quot;
+
+
+# --- (B) 미들웨어 리스트: &#x27;앱 전체&#x27;에 순서대로 적용 --------------------------
+
+Middleware = Callable[[Handler], Handler]
+PUBLIC_PATHS = {&quot;/health&quot;}
+
+
+def auth_middleware(next_handler: Handler) -&gt; Handler:
+    &quot;&quot;&quot;[Concrete Decorator] 모든 요청에 적용. 예외 경로는 화이트리스트.
+
+    장점: 기본값이 &#x27;보호됨&#x27;이다. 새 엔드포인트를 만들어도 빠뜨릴 수 없다.
+    단점: 핸들러 코드만 봐서는 인증 여부가 보이지 않는다.
+    &quot;&quot;&quot;
+    def handle(req: Request) -&gt; str:
+        &quot;&quot;&quot;공개 경로가 아니면 인증 확인.&quot;&quot;&quot;
+        if req.path not in PUBLIC_PATHS and req.user is None:
+            return &quot;401 Unauthorized&quot;
+        return next_handler(req)
+    return handle
+
+
+def timing_middleware(next_handler: Handler) -&gt; Handler:
+    &quot;&quot;&quot;[Concrete Decorator] 응답에 처리 표시를 붙인다(순서 확인용).&quot;&quot;&quot;
+    def handle(req: Request) -&gt; str:
+        &quot;&quot;&quot;위임 후 꼬리표.&quot;&quot;&quot;
+        return next_handler(req) + &quot; (timed)&quot;
+    return handle
+
+
+def build_app(router: Handler, middlewares: list[Middleware]) -&gt; Handler:
+    &quot;&quot;&quot;리스트의 첫 미들웨어가 가장 바깥이 되도록 조립한다. 사실상 데코레이터 체인이다.&quot;&quot;&quot;
+    return reduce(lambda inner, mw: mw(inner), reversed(middlewares), router)
+
+
+def router(req: Request) -&gt; str:
+    &quot;&quot;&quot;경로에 따라 핸들러 선택(인증을 모르는 원래 핸들러들).&quot;&quot;&quot;
+    routes: dict[str, Handler] = {&quot;/health&quot;: health, &quot;/dashboard&quot;: lambda r: f&quot;200 {r.user}의 대시보드&quot;}
+    return routes.get(req.path, lambda r: &quot;404&quot;)(req)
+
+
+# --- (C) GoF 데코레이터 객체: 핸들러가 &#x27;여러 메서드를 가진 객체&#x27;일 때 ---------
+
+class Resource:
+    &quot;&quot;&quot;[Component] REST 리소스. get/post 두 메서드 — 함수 하나로는 감쌀 수 없는 모양.&quot;&quot;&quot;
+
+    def get(self, req: Request) -&gt; str:
+        &quot;&quot;&quot;조회.&quot;&quot;&quot;
+        raise NotImplementedError
+
+    def post(self, req: Request) -&gt; str:
+        &quot;&quot;&quot;변경.&quot;&quot;&quot;
+        raise NotImplementedError
+
+
+class ValveResource(Resource):
+    &quot;&quot;&quot;[Concrete Component] 관수 밸브 제어.&quot;&quot;&quot;
+
+    def get(self, req: Request) -&gt; str:
+        &quot;&quot;&quot;밸브 상태.&quot;&quot;&quot;
+        return &quot;200 valve=closed&quot;
+
+    def post(self, req: Request) -&gt; str:
+        &quot;&quot;&quot;밸브 열기.&quot;&quot;&quot;
+        return &quot;200 valve opened&quot;
+
+
+class WriteProtected(Resource):
+    &quot;&quot;&quot;[Concrete Decorator] 조회는 공개, 변경만 인증. 메서드별로 다른 책임을 덧붙인다.
+
+    인터페이스가 메서드 여러 개이고 메서드마다 정책이 다르면 객체 데코레이터가 자연스럽다.
+    &quot;&quot;&quot;
+
+    def __init__(self, inner: Resource) -&gt; None:
+        &quot;&quot;&quot;감쌀 리소스.&quot;&quot;&quot;
+        self._inner = inner
+
+    def get(self, req: Request) -&gt; str:
+        &quot;&quot;&quot;그대로 위임.&quot;&quot;&quot;
+        return self._inner.get(req)
+
+    def post(self, req: Request) -&gt; str:
+        &quot;&quot;&quot;인증 후 위임.&quot;&quot;&quot;
+        return &quot;401 Unauthorized&quot; if req.user is None else self._inner.post(req)
+
+
+if __name__ == &quot;__main__&quot;:
+    anon, alice = Request(&quot;/dashboard&quot;), Request(&quot;/dashboard&quot;, user=&quot;alice&quot;)
+    print(&quot;[A] 함수 @decorator&quot;)
+    print(f&quot;    익명 → {dashboard(anon)} / alice → {dashboard(alice)} / health → {health(Request(&#x27;/health&#x27;))}&quot;)
+
+    print(&quot;[B] 미들웨어 리스트 [timing, auth]&quot;)
+    app = build_app(router, [timing_middleware, auth_middleware])
+    for r in (anon, alice, Request(&quot;/health&quot;)):
+        print(f&quot;    {r.path} user={r.user} → {app(r)}&quot;)
+
+    print(&quot;[C] GoF 데코레이터 객체(메서드별 정책)&quot;)
+    valve = WriteProtected(ValveResource())
+    print(f&quot;    익명 GET → {valve.get(anon)} / 익명 POST → {valve.post(anon)} / alice POST → {valve.post(alice)}&quot;)</code></pre></figure>
+  </details>
+</div>
+</section>
+    <nav class="pager"><a class="prev" href="05-adapter-plain.html"><small>← 이전 · 5장</small>어댑터 (Adapter)</a><a class="next" href="07-composite-plain.html"><small>다음 · 7장 →</small>컴포지트 (Composite)</a></nav>
+  </main>
+</div>
+<nav class="ver-tabs" aria-label="판 바꾸기"><a class="ver-switch cur" aria-current="page" title="지금 읽는 판: 쉬운 말 판">쉬운말</a><a class="ver-switch" href="06-decorator.html" title="요약 판의 같은 절로 이동">요약</a><a class="ver-switch" href="06-decorator-full.html" title="원문(긴 버전)의 같은 절로 이동">원문</a></nav>
+<footer class="foot">파이썬 디자인 패턴 · 모든 예제 코드는 코드 블록의 [▶ 실행]으로 직접 실행할 수 있다.</footer>
+<script src="assets/pyhl.js?v=20261119144943"></script>
+<script>PyHL.apply(document);</script>
+<script>
+  /* 테마 전환: 시스템 설정 → 수동 선택 순으로 우선한다. */
+  document.querySelector(".theme-toggle").addEventListener("click", function () {
+    var root = document.documentElement;
+    var dark = root.dataset.theme ? root.dataset.theme === "dark"
+                                  : matchMedia("(prefers-color-scheme: dark)").matches;
+    root.dataset.theme = dark ? "light" : "dark";
+    try { localStorage.setItem("dp-theme", root.dataset.theme); } catch (e) {}
+  });
+  /* 코드 블록 복사 버튼 */
+  document.querySelectorAll("figure.code").forEach(function (fig) {
+    var btn = document.createElement("button");
+    btn.className = "copy"; btn.type = "button"; btn.textContent = "복사";
+    btn.addEventListener("click", function () {
+      navigator.clipboard.writeText(fig.querySelector("code.language-python").innerText).then(function () {
+        btn.textContent = "복사됨"; setTimeout(function () { btn.textContent = "복사"; }, 1200);
+      });
+    });
+    fig.querySelector("figcaption").appendChild(btn);
+  });
+</script>
+<script src="assets/pyrun.js?v=20261119144943"></script>
+<script src="assets/focus-questions.js?v=20261119144943"></script>
+<script src="assets/textbook-code.js?v=20261119144943"></script>
+<script src="assets/textbook-pages.js?v=20261119144943"></script>
+<style>/* 아이콘(Google Material Symbols)·진도 전달 고지·로그인 버튼. 학습지와 호스팅된 교재 페이지가 함께 쓴다.
+   색은 두 곳이 공통으로 가진 변수(--surface, --text, --muted, --border, --accent, --ok …)만 쓰고, 없을 때를 위한 기본값을 둔다. */
+.ms {
+  font-family: "Material Symbols Outlined"; font-weight: 400; font-style: normal; font-size: 1.3em; line-height: 1;
+  display: inline-block; vertical-align: -.26em; letter-spacing: normal; text-transform: none; white-space: nowrap;
+  word-wrap: normal; direction: ltr; -webkit-font-smoothing: antialiased; flex: none;
+  font-variation-settings: "FILL" 0, "wght" 400, "GRAD" 0, "opsz" 24;
+  font-variant-ligatures: normal !important; font-feature-settings: "liga" 1 !important;
+}
+.ms.fill { font-variation-settings: "FILL" 1, "wght" 400, "GRAD" 0, "opsz" 24; }
+.monbar { max-width: 1052px; margin: 12px auto 0; padding: 9px 16px; font-size: 13.5px; line-height: 1.65; color: var(--text, #1a2332); background: var(--accent-soft, #e8eff5); border: 1px solid var(--accent-line, var(--border, #b9cde0)); border-radius: 12px; }
+.monbar b { color: var(--accent, #1f4f78); }
+.monbar .ms { margin-right: 6px; color: var(--accent, #1f4f78); }
+.monbar.off { background: var(--surface-2, #f1ede5); border-color: var(--border, #dcd5c6); }
+.monbar.off .ms { color: var(--muted, #5a6372); }
+.monbar.off b { color: var(--text, #1a2332); }
+.monbar.err { background: var(--gold-soft, var(--warn-soft, #f6ecd6)); border-color: var(--gold-line, var(--border, #e4d2a4)); }
+.monbar .monst { margin-left: 6px; font-weight: 600; color: var(--ok, #1d6a47); white-space: nowrap; }
+.monbar .monst .ms { color: inherit; margin-right: 3px; }
+.monbar.err .monst { color: var(--warn, #7f5a12); }
+.monbar .monid { display: inline-flex; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.monbar .monid input { width: 96px; padding: 3px 8px; font: inherit; font-size: 13px; color: var(--text, #1a2332); background: var(--surface, #fff); border: 1px solid var(--line-control, var(--border, #8c8372)); border-radius: 6px; }
+.qbtn { display: inline-flex; align-items: center; justify-content: center; padding: 6px 16px; border-radius: 8px; border: 1px solid var(--line-control, var(--border, #8c8372)); background: var(--surface, #fff); color: var(--text, #1a2332); font: 600 13.5px/1.4 inherit; cursor: pointer; }
+.qbtn:hover:not(:disabled) { background: var(--accent-soft, #e8eff5); border-color: var(--accent, #1f4f78); color: var(--accent, #1f4f78); }
+.qbtn:disabled { opacity: .5; cursor: default; }
+.qbtn.small { padding: 2px 10px; font-size: 12.5px; }
+.monbar .monacct { font-weight: 600; color: var(--text, #1a2332); }
+.monbar .monmsg { color: var(--bad, #a03a1c); margin-right: 6px; }
+.qbtn.primary { background: var(--accent, #1f4f78); color: var(--on-accent, var(--accent-text, #fff)); border-color: var(--accent, #1f4f78); }
+.qbtn.primary:hover:not(:disabled) { background: var(--accent-strong, var(--accent, #163a5a)); color: var(--on-accent, var(--accent-text, #fff)); }
+.qbtn:focus-visible { outline: 2px solid var(--accent, #1f4f78); outline-offset: 2px; }
+@media print { .monbar { display: none !important; } }
+
+/* 개인정보 수집·이용 동의 창(student-auth.js Consent). 동의 전에는 화면을 가린다. */
+body.cs-lock { overflow: hidden; }
+.cs-overlay { position: fixed; inset: 0; z-index: 3000; background: rgba(22, 32, 46, .97); display: grid; place-items: center; padding: 12px; }      /* 거의 불투명: 동의 전에는 뒤의 내용이 보이지 않는다 */
+.cs-gate { width: min(460px, 100%); }
+.cs-box { background: var(--surface, var(--panel, #fff)); color: var(--text, var(--ink, #1a2332)); border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 16px; width: min(720px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; padding: 18px 20px; box-shadow: 0 18px 50px rgba(0, 0, 0, .35); font-size: 14px; line-height: 1.65; }
+.cs-box h3 { margin: 0 0 4px; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.cs-box h3 .ms { color: var(--accent, #1f4f78); }
+.cs-lead { margin: 0 0 8px; }
+.cs-acct { color: var(--muted, var(--dim, #5a6372)); font-size: 12.5px; }
+.cs-scroll { overflow: auto; flex: 1 1 auto; min-height: 120px; border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 10px; padding: 4px 14px 10px; background: var(--surface-2, var(--panel-sunk, rgba(127, 127, 127, .07))); }
+.cs-sec h4 { margin: 12px 0 2px; font-size: 14px; color: var(--accent, #1f4f78); }
+.cs-sec p { margin: 3px 0; }
+.cs-sec ul { margin: 3px 0; padding-left: 20px; }
+.cs-sec li { margin: 2px 0; }
+.cs-dim { color: var(--muted, var(--dim, #5a6372)); font-size: 12.5px; margin: 8px 0 0; }
+.cs-ck { display: flex; gap: 10px; align-items: flex-start; margin-top: 10px; cursor: pointer; }
+.cs-ck input { margin-top: 5px; width: 18px; height: 18px; flex: none; accent-color: var(--accent, #1f4f78); }
+.cs-tag { display: inline-block; padding: 0 7px; border-radius: 999px; font-size: 12px; color: var(--on-accent, var(--accent-text, #fff)); background: var(--accent, #1f4f78); margin-right: 4px; }
+.cs-tag.opt { background: var(--muted, var(--dim, #5a6372)); }
+.cs-msg { color: var(--bad, #a03a1c); font-weight: 600; margin-top: 6px; }
+.cs-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.cs-btns .grow { flex: 1; }
+.cs-go .ms { margin-right: 6px; }
+@media print { .cs-overlay { display: none !important; } }
+
+/* 돌발 퀴즈 팝업·피드백(quiz-ui.js). 퀴즈가 떠 있는 동안 화면 스크롤을 잠근다. */
+body.qz-lock { overflow: hidden; }
+.qz-overlay { position: fixed; inset: 0; z-index: 2800; background: rgba(22, 32, 46, .72); display: grid; place-items: center; padding: 12px; }
+.qz-overlay[hidden], .qz-pill[hidden] { display: none; }
+.qz-box { background: var(--surface, var(--panel, #fff)); color: var(--text, var(--ink, #1a2332)); border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 16px; width: min(760px, 100%); max-height: calc(100vh - 24px); display: flex; flex-direction: column; padding: 16px 20px; box-shadow: 0 18px 50px rgba(0, 0, 0, .4); font-size: 14.5px; line-height: 1.7; overflow: hidden; }
+.qz-head { display: flex; align-items: center; gap: 10px; }
+.qz-head h3 { margin: 0; font-size: 18px; display: flex; align-items: center; gap: 8px; }
+.qz-head h3 .ms { color: var(--accent, #1f4f78); }
+.qz-grow { flex: 1; }
+.qz-timewrap { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 18px; }
+.qz-warn .qz-timewrap { color: var(--bad, #b3352b); }
+.qz-bar { height: 6px; border-radius: 999px; background: var(--border, var(--line, #dcd5c6)); margin: 8px 0; overflow: hidden; }
+.qz-bar > i { display: block; height: 100%; width: 100%; background: var(--accent, #1f4f78); transition: width .5s linear; }
+.qz-warn .qz-bar > i { background: var(--bad, #b3352b); }
+.qz-note { margin: 0 0 8px; font-size: 13px; color: var(--muted, var(--dim, #5a6372)); }
+.qz-body { overflow: auto; flex: 1 1 auto; padding: 2px 2px 6px; }
+.qz-q { margin: 10px 0 14px; }
+.qz-qt { white-space: pre-wrap; margin-bottom: 6px; }
+.qz-ta { display: block; width: 100%; box-sizing: border-box; font: inherit; line-height: 1.6; padding: 8px 10px; border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 10px; background: var(--surface, #fff); color: inherit; resize: vertical; min-height: 92px; }
+.qz-ta:focus { outline: 2px solid var(--accent, #1f4f78); outline-offset: 1px; }
+.qz-ta[readonly] { opacity: .75; }
+.qz-status { min-height: 22px; color: var(--accent, #1f4f78); font-weight: 600; font-size: 13.5px; margin-top: 4px; }
+.qz-btns { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+.qz-pill { position: fixed; left: 16px; bottom: 16px; z-index: 2700; display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 10px 16px; background: var(--accent, #1f4f78); color: var(--on-accent, #fff); font: inherit; font-weight: 700; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .3); }
+.qz-fb .qz-score { font-size: 17px; margin: 6px 0 2px; }
+.qz-sum { margin: 4px 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--accent-soft, #e8eff5); }
+.qz-fbtxt { padding: 8px 12px; border-left: 3px solid var(--accent, #1f4f78); background: var(--surface-2, var(--panel-sunk, #f6f4ef)); border-radius: 0 8px 8px 0; white-space: pre-wrap; }
+.qz-pips { display: inline-flex; gap: 3px; margin-left: 8px; vertical-align: middle; }
+.qz-pips i { width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--accent, #1f4f78); box-sizing: border-box; }
+.qz-pips i.on { background: var(--accent, #1f4f78); }
+@media print { .qz-overlay, .qz-pill { display: none !important; } }
+
+/* 돌발퀴즈 피드백 다시 보기(quiz-ui.js): 결과 본문, 목차 메뉴 */
+.qz-ans { margin: 6px 0; padding: 8px 12px; white-space: pre-wrap; word-break: break-word; font: inherit; line-height: 1.6; background: var(--surface-2, var(--panel-sunk, #f1eee7)); border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 8px; }
+.qz-ans.empty { color: var(--muted, var(--dim, #5a6372)); }
+.qz-crit { list-style: none; margin: 4px 0 6px; padding: 0; font-size: 13.5px; }
+.qz-crit li { display: flex; gap: 6px; align-items: flex-start; margin: 2px 0; }
+.qz-crit li.y .ms { color: var(--ok, #2f6b3c); } .qz-crit li.n .ms { color: var(--bad, #b3352b); }
+.qz-item { border: 1px solid var(--border, var(--line, #dcd5c6)); border-radius: 12px; padding: 6px 14px 10px; margin: 0 0 10px; }
+.qz-item > summary { cursor: pointer; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 0; }
+.qz-when { color: var(--muted, var(--dim, #5a6372)); font-size: 12.5px; }
+.qz-chip { margin-left: auto; padding: 1px 10px; border-radius: 999px; background: var(--accent-soft, #e8eff5); color: var(--accent, #1f4f78); font-weight: 700; font-size: 13px; }
+.qz-menu, .side-toc a.qz-menu { display: flex; align-items: center; gap: 6px; cursor: pointer; flex-wrap: wrap; }
+.qz-menu .ms { font-size: 18px; }
+.qz-menu-li { margin-top: 10px; border-top: 1px solid var(--border, var(--line, #dcd5c6)); padding-top: 6px; }
+.qz-cnt { min-width: 18px; padding: 0 6px; border-radius: 999px; background: var(--muted, #5f6368); color: #fff; font-size: 11.5px; line-height: 18px; text-align: center; }
+.qz-cnt.new { background: var(--bad, #b3352b); }
+.qz-menu-top { display: none; text-decoration: none; font-size: .82em; color: var(--accent, #1f4f78); white-space: nowrap; }
+@media (max-width: 900px) { .qz-menu-top { display: inline-flex; } .qz-menu-li { display: none; } }
+
+/* 돌발퀴즈 피드백 구역(각 패턴 장 맨 아래, quiz-ui.js): 팝업이 아니라 페이지 안의 한 구역 */
+.qz-section { margin: 48px 0 24px; padding-top: 24px; border-top: 1px solid var(--border, var(--line, #dcd5c6)); }
+.qz-section h2 { margin-top: 0; }
+.qz-intro, .qz-empty { color: var(--muted, var(--dim, #5a6372)); }
+.qz-section .qz-item { background: var(--surface, #fff); }
+.qz-section .qz-q { padding: 10px 0; border-top: 1px dashed var(--border, var(--line, #dcd5c6)); }
+.qz-lab { margin: 8px 0 2px; font-size: 12.5px; font-weight: 700; color: var(--muted, var(--dim, #5a6372)); }
+.qz-sum b { margin-right: 4px; }
+
+/* 다른 장을 보는 학생에게 진행 중인 돌발퀴즈를 알리는 맨 위 띠 */
+.qz-alert { position: sticky; top: 0; z-index: 2600; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; background: var(--gold, #c8a24a); color: #1b1b1b; font-weight: 700; box-shadow: 0 2px 10px rgba(0, 0, 0, .25); }
+.qz-alert a { color: inherit; text-decoration: underline; }
+.qz-alert-left { font-variant-numeric: tabular-nums; }
+@media print { .qz-alert { display: none !important; } }
+/* 학생 AI 도우미(학습지·교재 공용). 두 곳이 공통으로 가진 색 변수를 쓰고, 없을 때의 기본값을 둔다. */
+.ai-fab { position: relative; width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--gold, #d4ae55); background: var(--navy, #16202e); color: var(--on-navy, #f3efe6); cursor: pointer; display: grid; place-items: center; font-size: 26px; box-shadow: 0 8px 20px -8px rgba(10, 16, 28, .6); transition: transform .15s; }
+.ai-fab:hover { transform: scale(1.06); }
+.ai-fab:focus-visible, .ai-ico:focus-visible, .ai-send:focus-visible, .ai-in:focus-visible { outline: 2px solid var(--accent, #1f4f78); outline-offset: 2px; }
+.ai-fab .ms { font-size: 30px; margin: 0; vertical-align: 0; }
+.ai-panel { position: fixed; right: 88px; bottom: 20px; z-index: 1500; width: min(390px, calc(100vw - 108px)); height: min(600px, calc(100vh - 40px)); display: flex; flex-direction: column; background: var(--surface, #fff); color: var(--text, #1a2332); border: 1px solid var(--border, #dcd5c6); border-radius: 16px; box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .5); overflow: hidden; font-size: 14.5px; line-height: 1.65; }
+.ai-panel[hidden], .ai-fab[hidden] { display: none; }
+.ai-panel header { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--navy, #16202e); color: var(--on-navy, #f3efe6); border-bottom: 2px solid var(--gold, #d4ae55); }
+.ai-panel header b { display: inline-flex; align-items: center; gap: 6px; font-size: 15px; }
+.ai-hbtn { display: inline-flex; gap: 2px; }
+.ai-ico { border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 8px; padding: 4px; display: inline-grid; place-items: center; }
+.ai-ico:hover { background: rgba(127, 127, 127, .18); }
+.ai-panel header .ai-ico { color: var(--on-navy, #f3efe6); }
+.ai-panel header .ai-ico:focus-visible { outline-color: var(--focus-on-navy, #f0cd73); }
+.ai-note[hidden] { display: none; }
+.ai-note { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; margin: 0; padding: 10px 14px; box-shadow: 0 8px 16px -8px rgba(10, 16, 28, .45); font-weight: 400; font-size: 12.5px; line-height: 1.55; color: var(--muted, #5a6372); background: var(--accent-soft, #e8eff5); border-bottom: 1px solid var(--accent-line, var(--border, #b9cde0)); }
+.ai-log { flex: 1; overflow-y: auto; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ai-msg { max-width: 88%; border-radius: 14px; padding: 8px 12px; word-break: keep-all; overflow-wrap: anywhere; }
+.ai-msg img { display: block; max-width: 100%; max-height: 180px; border-radius: 8px; margin-bottom: 6px; }
+.ai-txt { white-space: pre-wrap; }
+.ai-msg.me { align-self: flex-end; background: var(--accent, #1f4f78); color: var(--on-accent, var(--accent-text, #fff)); border-bottom-right-radius: 4px; }
+.ai-msg.bot { align-self: flex-start; background: var(--surface-2, #f1ede5); border-bottom-left-radius: 4px; }
+.ai-msg.refused { background: var(--gold-soft, #f6ecd6); border: 1px solid var(--gold-line, #e4d2a4); }
+.ai-msg.wait { color: var(--muted, #5a6372); font-style: italic; }
+.ai-msg.err { align-self: stretch; max-width: 100%; background: var(--bad-soft, #f8e7e0); color: var(--bad, #a03a1c); border: 1px solid var(--bad, #a03a1c); font-size: 13.5px; }
+.ai-login { padding: 8px 14px; font-size: 13.5px; background: var(--gold-soft, #f6ecd6); border-top: 1px solid var(--gold-line, var(--border, #e4d2a4)); }
+.ai-login[hidden], .ai-prev[hidden] { display: none; }
+.ai-ctx { padding: 4px 14px; font-size: 12px; color: var(--muted, #5a6372); border-top: 1px solid var(--border, #dcd5c6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-ctx .ms { margin-right: 4px; }
+.ai-prev { position: relative; margin: 0 14px 6px; width: 84px; }
+.ai-prev img { width: 84px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border, #dcd5c6); display: block; }
+.ai-x { position: absolute; top: -8px; right: -8px; border: 1px solid var(--border, #dcd5c6); background: var(--surface, #fff); color: var(--text, #1a2332); border-radius: 50%; width: 22px; height: 22px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+.ai-x .ms { font-size: 15px; margin: 0; vertical-align: 0; }
+.ai-row { display: flex; align-items: flex-end; gap: 6px; padding: 8px 10px; border-top: 1px solid var(--border, #dcd5c6); }
+.ai-in { flex: 1; resize: none; min-height: 96px; border: 1px solid var(--line-control, var(--border, #8c8372)); border-radius: 10px; padding: 7px 10px; font: inherit; font-size: 14.5px; line-height: 1.5; color: var(--text, #1a2332); background: var(--surface, #fff); max-height: 180px; }
+.ai-tools { display: flex; flex-direction: column; gap: 2px; }
+.ai-hint { margin: 0; padding: 0 14px 4px; font-size: 11.5px; line-height: 1.5; color: var(--muted, #5a6372); }
+.ai-hint .ms { font-size: 14px; margin-right: 4px; }
+.ai-panel.drop { outline: 3px dashed var(--accent, #1f4f78); outline-offset: -6px; }
+.ai-send { border: 0; background: var(--accent, #1f4f78); color: var(--on-accent, var(--accent-text, #fff)); border-radius: 10px; width: 38px; height: 38px; display: grid; place-items: center; cursor: pointer; }
+.ai-send:disabled { opacity: .5; cursor: default; }
+.ai-left { display: block; padding: 0 14px 8px; font-size: 12px; color: var(--muted, #5a6372); text-align: right; min-height: 1px; }
+@media (max-width: 640px) { .ai-panel { right: 8px; left: 8px; bottom: 150px; width: auto; height: min(70vh, 560px); } .fab-dock { right: 14px; bottom: 14px; } }
+@media print { .fab-dock, .ai-fab, .ai-panel { display: none !important; } }
+
+/* 오른쪽 아래 아이콘 묶음: 선생님께 질문(위) + AI 도우미(아래). 대화창은 묶음 왼쪽에 뜬다. */
+.fab-dock { position: fixed; right: 20px; bottom: 20px; z-index: 1500; display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.ask-fab { background: var(--gold, #d4ae55); color: var(--navy, #16202e); border-color: var(--navy, #16202e); }
+.fab-badge { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; background: var(--bad, #c4391d); color: #fff; font: 700 12px/22px var(--font-sans, system-ui, sans-serif); text-align: center; border: 2px solid var(--surface, #fff); }
+.fab-badge[hidden] { display: none; }
+.ai-msg.teacher { align-self: flex-start; background: var(--gold-soft, #f6ecd6); border: 1px solid var(--gold-line, #e4d2a4); border-bottom-left-radius: 4px; }
+.ask-who { display: flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 700; margin-bottom: 2px; }
+.ask-who .ms { font-size: 16px; margin: 0; vertical-align: 0; }
+.ask-who span { margin-left: auto; padding-left: 10px; font-weight: 400; color: var(--muted, #5a6372); }
+.ask-time { margin-top: 2px; font-size: 11px; opacity: .8; text-align: right; }
+.ask-noimg { font-style: italic; opacity: .85; }
+.ai-msg.me.wait { opacity: .65; font-style: normal; color: var(--on-accent, var(--accent-text, #fff)); }
+/* 교재에서 코드 편집기를 오른쪽에 고정했을 때(textbook-code.js): 아이콘 묶음과 대화창이 고정 창에 가리지 않도록 왼쪽으로 비킨다. 좁은 화면에서는 아래쪽 고정 창 위로 올린다. */
+body.code-pinned .fab-dock { right: calc(var(--pin-w, 0px) + 20px); }
+body.code-pinned .ai-panel { right: calc(var(--pin-w, 0px) + 88px); }
+@media (max-width: 900px) { body.code-pinned .fab-dock { right: 20px; bottom: calc(55vh + 20px); } }
+
+.ai-hist[hidden] { display: none; }
+.ai-hist { position: absolute; left: 0; right: 0; top: 49px; bottom: 0; z-index: 4; display: flex; flex-direction: column; background: var(--surface, #fff); }
+.ai-hist-bar { display: flex; align-items: center; justify-content: space-between; padding: 8px 14px; border-bottom: 1px solid var(--border, #dcd5c6); }
+.ai-hist-list { flex: 1; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 14px; }
+.ai-hist-item { display: flex; flex-direction: column; gap: 6px; padding-bottom: 12px; border-bottom: 1px dashed var(--border, #dcd5c6); }
+.ai-hist-meta { font-size: 12px; color: var(--muted, #5a6372); }
+.ai-hist-empty { margin: 24px 0; text-align: center; color: var(--muted, #5a6372); }
+.ai-hist-more { align-self: center; }
+</style>
+<script>// 이 파일을 firebase-config.js 로 복사해 Firebase 콘솔의 웹 앱 설정값을 채운 뒤 `python3 inquiry/build.py` 를 실행하세요.
+// (웹 앱 config는 비밀이 아니지만, 접근 통제는 firestore.rules·functions가 맡습니다.)
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB4Uq99CbKzTgHaqTR_AHXPXjKoXlN1AYc",
+  authDomain: "dshs-inquiry-feedback-21382.firebaseapp.com",
+  projectId: "dshs-inquiry-feedback-21382",
+  appId: "1:187448839872:web:437fdf433edc402eb0e725"
+};
+window.FIREBASE_REGION = "asia-northeast3";   // Functions 지역(firebase/functions/config.js의 REGION과 같아야 함)
+window.TEACHER_DOMAIN = "ts.hs.kr";           // 교사 학교 계정 도메인(firestore.rules·functions/config.js와 같게)
+</script>
+<script>"use strict";
+/* Firebase 어댑터(학생·교사 공용). 빌드에서 firebase-config.js가 있을 때만 포함된다.
+   SDK는 고정 버전 CDN에서 필요할 때 불러온다. 모든 규칙 검사는 서버(firestore.rules, functions)가 한다. */
+const FB = (() => {
+  const VER = "11.10.0", BASE = `https://www.gstatic.com/firebasejs/${VER}/`;
+  const REGION = window.FIREBASE_REGION || "asia-northeast3", DOMAIN = window.TEACHER_DOMAIN || "ts.hs.kr";
+  const EMU = /[?&]emulator\b/.test(location.search);
+  let M = null;
+  /* 학생 식별은 로그인 계정으로만 한다: 진도 문서 ID = uid, 이름 = 계정 이름(없으면 이메일 앞부분), 이메일 = 계정 이메일 */
+  const who = u => ({ name: ((u.displayName || "").trim() || (u.email || "").split("@")[0]), email: (u.email || "").toLowerCase() });
+
+  async function load() {
+    if (M) return M;
+    const [app, auth, fs, fn] = await Promise.all(["app", "auth", "firestore", "functions"].map(n => import(`${BASE}firebase-${n}.js`)));
+    const a = app.initializeApp(window.FIREBASE_CONFIG), au = auth.getAuth(a), db = fs.getFirestore(a), fx = fn.getFunctions(a, REGION);
+    if (EMU) { auth.connectAuthEmulator(au, "http://localhost:9099", { disableWarnings: true }); fs.connectFirestoreEmulator(db, "localhost", 8080); fn.connectFunctionsEmulator(fx, "localhost", 5001); }
+    return (M = { app, auth, fs, fn, au, db, fx });
+  }
+
+  /* ---------- 공통 ---------- */
+  /* 지금 로그인한 학교 Google 계정(없으면 null). 학생·교사 모두 같은 로그인을 쓴다. */
+  async function currentUser() {
+    const m = await load(); await m.au.authStateReady();
+    const u = m.au.currentUser; return u && !u.isAnonymous ? u : null;
+  }
+  async function schoolUser() {
+    const u = await currentUser();
+    if (!u) { const e = new Error("학교 Google 계정으로 로그인해야 합니다."); e.code = "auth/login-required"; throw e; }
+    return u;
+  }
+  const call = async (name, data) => { const m = await load(); return (await m.fn.httpsCallable(m.fx, name)(data)).data; };
+  const fbErr = e => (e && (e.message || e.code)) || String(e);
+
+  /* ---------- 학생 AI 도우미 ---------- */
+  const watchAssistant = cb => watchDoc("config", "assistant", cb);
+  const askAssistant = p => call("askAssistant", p);
+  /* 이 화면의 장에서 남은 질문 수: {chapter, chapterTitle, limit, used, left} */
+  const assistantQuota = chapter => call("getAssistantQuota", { chapter });
+  /* 내 지난 AI 대화(최신부터 20건): {rows:[{at,where,question,hasImage,reply,refused,failed}], more}. before = 이전 쪽 마지막 at */
+  const myChatHistory = before => call("getMyChatHistory", before ? { before } : {});
+
+  /* ---------- 선생님께 질문(학생 ↔ 교사) ----------
+     대화는 askThreads/{학생 uid}(요약·안 읽음 수)와 그 아래 msgs(한 건씩). 쓰기는 모두 함수가 하고 화면은 실시간으로 읽기만 한다(firestore.rules). */
+  /* 질문 보내기. p = {text, image?:{mime,data}, context:{kind, chapter, title, selection}}. 개수 제한은 없다(서버가 1분에 10번까지만 받는다). */
+  const askTeacher = p => call("askTeacher", p);
+  /* 읽음 처리: 학생은 uid 없이(내 '새 답변' 배지), 교사는 학생 uid 를 주어(그 학생의 '새 질문' 배지) 부른다. */
+  const markAskRead = uid => call("markAskRead", uid ? { uid } : {});
+  const watchMyThread = (uid, cb) => watchDoc("askThreads", uid, cb);
+  /* 한 학생 대화의 메시지를 오래된 순으로 실시간 구독(학생은 본인 것만, 교사는 누구 것이든). cb(rows) 또는 오류 시 cb(null, err). */
+  async function watchAskMsgs(uid, cb) {
+    const m = await load(), { collection, query, orderBy, onSnapshot } = m.fs;
+    return onSnapshot(query(collection(m.db, "askThreads", uid, "msgs"), orderBy("at")), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e));
+  }
+  /* 교사: 모든 학생의 대화 목록(요약), 답변, AI 추천 답변, 대화 삭제, AI 추천 사용 집계 */
+  const watchAskThreads = cb => live("askThreads", cb);
+  const replyToStudent = (uid, text, viaAi) => call("replyToStudent", { uid, text, viaAi: !!viaAi });
+  const suggestReply = uid => call("suggestReply", { uid });
+  async function deleteAskThread(uid) {
+    const m = await load(), { collection, getDocs, writeBatch, doc, limit, query } = m.fs;
+    for (;;) {
+      const snap = await getDocs(query(collection(m.db, "askThreads", uid, "msgs"), limit(200))); if (snap.empty) break;
+      const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit();
+    }
+    await m.fs.deleteDoc(doc(m.db, "askThreads", uid));
+  }
+  async function watchAskStats(cb) { const m = await load(); return m.fs.onSnapshot(m.fs.doc(m.db, "stats", "askTeacher"), s => cb(s.exists() ? s.data() : null, null), e => cb(null, e)); }
+
+  /* ---------- 교재 코드 편집기에서 학생이 단 주석·고친 코드(codeNotes) ----------
+     학생: 내 블록 전부 읽기(loadMyCode), 블록 하나 저장(saveCodeBlock: 학생 요약 문서와 블록을 한 묶음으로 쓴다), 블록 삭제(처음 코드로 되돌렸을 때).
+     교사: 학생 목록(watchCodeStudents)과 한 학생의 블록(loadStudentCode), 한 학생의 코드 기록 삭제(deleteStudentCode). 규칙이 서버에서 권한·모양·서버 시각을 강제한다. */
+  async function loadMyCode() {
+    const user = await schoolUser(), m = await load(), { collection, getDocs } = m.fs;
+    const snap = await getDocs(collection(m.db, "codeNotes", user.uid, "blocks"));
+    return Object.fromEntries(snap.docs.map(d => [d.id, d.data()]));
+  }
+  async function saveCodeBlock(bid, rec) {
+    const user = await schoolUser(), m = await load(), { doc, writeBatch, serverTimestamp } = m.fs, w = who(user), b = writeBatch(m.db);
+    b.set(doc(m.db, "codeNotes", user.uid), { uid: user.uid, student: { name: w.name.slice(0, 80), email: w.email }, updatedAt: serverTimestamp() });
+    b.set(doc(m.db, "codeNotes", user.uid, "blocks", bid), { page: rec.page, kind: rec.kind, idx: rec.idx, title: String(rec.title || "").slice(0, 200), h: rec.h, code: rec.code, added: rec.added, addedN: rec.addedN, updatedAt: serverTimestamp() });
+    await b.commit();
+  }
+  async function deleteCodeBlock(bid) {
+    const user = await schoolUser(), m = await load();
+    await m.fs.deleteDoc(m.fs.doc(m.db, "codeNotes", user.uid, "blocks", bid));
+  }
+  const watchCodeStudents = cb => live("codeNotes", cb);
+  async function loadStudentCode(uid) {
+    const m = await load(), snap = await m.fs.getDocs(m.fs.collection(m.db, "codeNotes", uid, "blocks"));
+    return snap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  }
+  async function deleteStudentCode(uid) {
+    const m = await load(), { collection, getDocs, writeBatch, doc, limit, query } = m.fs;
+    for (;;) {
+      const snap = await getDocs(query(collection(m.db, "codeNotes", uid, "blocks"), limit(200))); if (snap.empty) break;
+      const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit();
+    }
+    await m.fs.deleteDoc(doc(m.db, "codeNotes", uid));
+  }
+
+  /* ---------- 돌발 퀴즈(패턴별 서술형) ----------
+     학생: 현재 퀴즈(watchQuiz = config/quiz), 서버 시각(quizNow), 답안 제출(submitQuiz), 나에게 보낸 결과(watchMyQuizResults).
+     교사: 제시·마감(startQuiz·closeQuiz), 퀴즈 기록·답안·채점 구독, AI 채점(gradeQuizAnswer)·점수 저장(saveQuizGrade)·학생에게 보내기(releaseQuiz), 기록 삭제. 쓰기는 모두 함수가 한다. */
+  const watchQuiz = cb => watchDoc("config", "quiz", cb);
+  const quizNow = () => call("quizNow", {});
+  const submitQuiz = (sid, answers) => call("submitQuiz", { sid, answers });
+  async function watchMyQuizResults(uid, cb) {
+    const m = await load(), { collection, query, where, onSnapshot } = m.fs;
+    return onSnapshot(query(collection(m.db, "quizResults"), where("uid", "==", uid)), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), () => cb(null));
+  }
+  const quizResultDetail = sid => call("quizResultDetail", { sid });       // 내가 받은 피드백의 자세한 내용(내 답·채점 기준별 충족)
+  const startQuiz = p => call("startQuiz", p);
+  const closeQuiz = sid => call("closeQuiz", { sid });
+  const watchQuizSessions = cb => live("quizSessions", cb, m => m.fs.query(m.fs.collection(m.db, "quizSessions"), m.fs.orderBy("startedAt", "desc"), m.fs.limit(30)));
+  async function watchQuizSub(sid, sub, cb) {
+    const m = await load();
+    return m.fs.onSnapshot(m.fs.collection(m.db, "quizSessions", sid, sub), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e));
+  }
+  const watchQuizAnswers = (sid, cb) => watchQuizSub(sid, "answers", cb);
+  const watchQuizGrades = (sid, cb) => watchQuizSub(sid, "grades", cb);
+  const gradeQuizAnswer = (sid, uid) => call("gradeQuizAnswer", { sid, uid });
+  const saveQuizGrade = (sid, uid, scores, summary) => call("saveQuizGrade", { sid, uid, scores, summary });
+  const releaseQuiz = (sid, uids) => call("releaseQuiz", uids ? { sid, uids } : { sid });
+  async function deleteQuizSession(sid) {
+    const m = await load(), { collection, getDocs, writeBatch, doc, query, where } = m.fs;
+    const kill = async q => { for (;;) { const snap = await getDocs(q); if (snap.empty) break; const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit(); } };
+    await kill(collection(m.db, "quizSessions", sid, "answers")); await kill(collection(m.db, "quizSessions", sid, "grades"));
+    await kill(query(collection(m.db, "quizResults"), where("sid", "==", sid)));
+    await m.fs.deleteDoc(doc(m.db, "quizSessions", sid));
+  }
+
+  /* ---------- 개인정보 수집·이용 동의 ---------- */
+  /* 내 동의 문서 구독: 문서가 없으면 null(동의한 적 없음·철회), 읽기에 실패하면 undefined(모름). 문서 모양은 firestore.rules 의 consentOk 가 강제한다. */
+  const watchMyConsent = (uid, cb) => watchDoc("consents", uid, cb);
+  /* 동의 저장. version = 동의한 문구의 버전, ai = 선택 항목(AI 도우미)에 동의했는지. 동의 일시는 서버 시각이다. */
+  async function saveConsent(version, ai) {
+    const user = await schoolUser(), m = await load(), { doc, setDoc, serverTimestamp } = m.fs, w = who(user);
+    await setDoc(doc(m.db, "consents", user.uid), { uid: user.uid, student: { name: w.name.slice(0, 80), email: w.email }, version, ai: !!ai, agreedAt: serverTimestamp() });
+  }
+  /* 동의 초기화(교사만 — 규칙): 그 학생의 동의 문서를 지운다. 학생은 다음에 화면을 열 때(열어 둔 화면은 곧바로) 다시 동의해야 하고, 그 전까지 진도·AI 질문이 막힌다. 학생은 스스로 철회할 수 없다(선택 항목 ai 를 false → true 로 바꾸는 동의만 saveConsent 로 직접 할 수 있다). */
+  async function resetConsent(uid) {
+    const m = await load();
+    await m.fs.deleteDoc(m.fs.doc(m.db, "consents", uid));
+  }
+
+  /* ---------- 진도 수집(학생) ---------- */
+  /* 문서 하나를 실시간으로 구독한다. 문서가 없으면 null, 읽기에 실패하면 undefined 를 콜백에 준다. */
+  async function watchDoc(col, id, cb) {
+    const m = await load();
+    return m.fs.onSnapshot(m.fs.doc(m.db, col, id), s => cb(s.exists() ? s.data() : null), () => cb(undefined));
+  }
+  const watchMonitor = cb => watchDoc("config", "monitor", cb);
+  /* 진도 한 번 전송. p = {weeks?, chapters?, where?, focus?, activeMs, lastActiveAt(ms)}. 응답 본문은 보내지 않는다.
+     학습지는 weeks 를, 교재 페이지는 chapters 를 보낸다. merge 로 쓰므로 서로의 필드를 덮어쓰지 않는다. */
+  async function reportProgress(p) {
+    const user = await schoolUser(), m = await load(), { doc, setDoc, serverTimestamp, Timestamp } = m.fs;
+    const d = { student: who(user),
+      uid: user.uid, activeMs: Math.round(p.activeMs), lastActiveAt: Timestamp.fromMillis(p.lastActiveAt), updatedAt: serverTimestamp() };
+    if (p.weeks) d.weeks = p.weeks;
+    if (p.chapters) d.chapters = p.chapters;
+    if (p.where) d.where = String(p.where).slice(0, 80);
+    if (p.focus) Object.assign(d, { view: p.focus.view, viewAt: Timestamp.fromMillis(p.focus.viewAt), leaves: p.focus.leaves, awayMs: p.focus.awayMs });   // 화면을 보고 있는지(student-auth.js FocusTrack)
+    await setDoc(doc(m.db, "progress", user.uid), d, { merge: true });
+  }
+
+  /* 내 진도 문서 한 번 읽기(없으면 null). 기기를 바꾸거나 기록이 지워져도 값이 줄지 않게, 보내기 전에 서버의 값과 비교해 큰 쪽을 쓴다. */
+  async function readMyProgress() {
+    const u = await schoolUser(), m = await load(), s = await m.fs.getDoc(m.fs.doc(m.db, "progress", u.uid));
+    return s.exists() ? s.data() : null;
+  }
+
+  /* ---------- 진도 제어(교사) ---------- */
+  async function watchProgress(cb) {
+    const m = await load();
+    return m.fs.onSnapshot(m.fs.collection(m.db, "progress"), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e));
+  }
+  /* 켜기/끄기는 서버 함수가 한다: 스위치와 변경 이력(monitorEvents)을 서버 시각으로 함께 쓰고, 클라이언트는 직접 쓰지 못한다. */
+  const saveMonitor = on => call("setMonitor", { on: !!on });
+  const watchMonitorEvents = cb => live("monitorEvents", cb, m => m.fs.query(m.fs.collection(m.db, "monitorEvents"), m.fs.orderBy("at", "desc"), m.fs.limit(30)));
+  /* 켜기/끄기와 기본 한도(limit)는 같은 문서(config/assistant)에 있으므로 merge 로 써서 서로 지우지 않는다. */
+  async function saveAssistant(on) {
+    const m = await load();
+    await m.fs.setDoc(m.fs.doc(m.db, "config", "assistant"), { on: !!on, updatedBy: m.au.currentUser.email, updatedAt: m.fs.Timestamp.now() }, { merge: true });
+  }
+  /* 장별 기본 질문 한도(학생 한 명이 장 하나에서). 서버가 0~1000 의 정수가 아니면 기본값(40)으로 본다. */
+  async function saveAssistantLimit(n) {
+    const m = await load();
+    await m.fs.setDoc(m.fs.doc(m.db, "config", "assistant"), { limit: n, limitBy: m.au.currentUser.email, limitAt: m.fs.Timestamp.now() }, { merge: true });
+  }
+  /* 학생·장별 한도 가감: chapter 는 "all"(모든 장) 또는 장 키, value 는 기본 한도에 더할 값(0 이면 가감 없음). 함수가 교사를 확인하고 쓴다. */
+  const setAssistantQuota = (uid, chapter, value) => call("setAssistantQuota", { uid, chapter, value });
+  /* AI 도우미 기록·집계(교사). 함수가 쓰고 교사만 읽는다. */
+  const live = (col, cb, q) => load().then(m => m.fs.onSnapshot(q ? q(m) : m.fs.collection(m.db, col), snap => cb(snap.docs.map(d => Object.assign({ id: d.id }, d.data()))), e => cb(null, e)));
+  const watchConsents = cb => live("consents", cb);           // 학생들의 개인정보 동의 기록(교사)
+  const watchChatUsage = cb => live("chatUsage", cb);
+  const watchChatQuota = cb => live("chatQuota", cb);
+  const watchChatLogs = (cb, n) => live("chatLogs", cb, m => m.fs.query(m.fs.collection(m.db, "chatLogs"), m.fs.orderBy("at", "desc"), m.fs.limit(n || 200)));
+  async function watchStats(cb) { const m = await load(); return m.fs.onSnapshot(m.fs.doc(m.db, "stats", "assistant"), s => cb(s.exists() ? s.data() : null, null), e => cb(null, e)); }
+  /* 대화 기록 한 쪽. o = {uid?, kind: all|refused|error|image, size, after?(앞 쪽의 마지막 문서)}. 서버 쿼리로 거르고 커서로 넘긴다.
+     반환 {rows, last, more}: more 는 다음 쪽이 있는지(size+1 건을 읽어 알아낸다). 필터 조합마다 복합 색인이 필요하다(firestore.indexes.json). */
+  function chatLogQuery(m, o) {
+    const { collection, query, where } = m.fs, cs = [];
+    if (o.uid) cs.push(where("uid", "==", o.uid));
+    if (o.kind === "refused") cs.push(where("refused", "==", true));
+    else if (o.kind === "error") cs.push(where("failed", "==", true));
+    else if (o.kind === "image") cs.push(where("hasImage", "==", true));
+    return { cs, col: collection(m.db, "chatLogs"), query };
+  }
+  async function chatLogsPage(o) {
+    const m = await load(), { orderBy, limit, startAfter, getDocs } = m.fs, q = chatLogQuery(m, o), size = o.size || 20;
+    const extra = [orderBy("at", "desc")]; if (o.after) extra.push(startAfter(o.after)); extra.push(limit(size + 1));
+    const docs = (await getDocs(q.query(q.col, ...q.cs, ...extra))).docs, page = docs.slice(0, size);
+    return { rows: page.map(d => Object.assign({ id: d.id }, d.data())), last: page.length ? page[page.length - 1] : null, more: docs.length > size };
+  }
+  /* 같은 조건의 전체 건수(서버 집계, 문서를 내려받지 않는다). 실패하면 null. */
+  async function chatLogsCount(o) {
+    try { const m = await load(), q = chatLogQuery(m, o); return (await m.fs.getCountFromServer(q.query(q.col, ...q.cs))).data().count; } catch (e) { return null; }
+  }
+  /* 모든 대화 기록 삭제(교사만 — 규칙). 많을 수 있으므로 400건씩 묶어서 지운다. */
+  async function clearChatLogs() {
+    const m = await load(), { collection, query, limit, getDocs, writeBatch } = m.fs; let n = 0;
+    for (;;) {
+      const snap = await getDocs(query(collection(m.db, "chatLogs"), limit(400))); if (snap.empty) break;
+      const b = writeBatch(m.db); snap.docs.forEach(d => b.delete(d.ref)); await b.commit(); n += snap.size;
+    }
+    return n;
+  }
+  async function clearProgress() {
+    const m = await load(), { collection, getDocs, deleteDoc } = m.fs;
+    const snap = await getDocs(collection(m.db, "progress"));
+    await Promise.all(snap.docs.map(d => deleteDoc(d.ref)));
+    return snap.size;
+  }
+
+  /* ---------- 교사 ---------- */
+  async function signIn() {
+    const m = await load(), p = new m.auth.GoogleAuthProvider();
+    p.setCustomParameters({ hd: DOMAIN, prompt: "select_account" });
+    return m.auth.signInWithPopup(m.au, p);
+  }
+  async function onAuth(cb) { const m = await load(); return m.auth.onAuthStateChanged(m.au, cb); }
+  async function signOut() { const m = await load(); return m.auth.signOut(m.au); }
+  const teacherContent = () => call("getTeacherContent", {});
+
+  return { who, domain: DOMAIN, fbErr, currentUser,
+           watchMyConsent, saveConsent, resetConsent, watchConsents,
+           watchMonitor, reportProgress, readMyProgress, watchAssistant, askAssistant, assistantQuota, myChatHistory, saveAssistant, saveAssistantLimit, setAssistantQuota, watchChatUsage, watchChatQuota, watchChatLogs, chatLogsPage, chatLogsCount, watchStats, clearChatLogs,
+           askTeacher, markAskRead, watchMyThread, watchAskMsgs, watchAskThreads, replyToStudent, suggestReply, deleteAskThread, watchAskStats,
+           loadMyCode, saveCodeBlock, deleteCodeBlock, watchCodeStudents, loadStudentCode, deleteStudentCode,
+           watchQuiz, quizNow, submitQuiz, watchMyQuizResults, quizResultDetail, startQuiz, closeQuiz, watchQuizSessions, watchQuizAnswers, watchQuizGrades, gradeQuizAnswer, saveQuizGrade, releaseQuiz, deleteQuizSession,
+           watchProgress, saveMonitor, watchMonitorEvents, clearProgress,
+           signIn, onAuth, signOut, teacherContent };
+})();
+</script>
+<script>"use strict";
+/* 학생용·교사용이 공유하는 엔진: 문항 렌더링, 응답 판정, 파일 입출력.
+   응답 값의 모양(학생 브라우저의 localStorage에 JSON 문자열로 저장된다)
+   text: string | choice: {sel, why} | multi: {sel:[], why} | table: string[][] | sort: {카드번호: 칸번호}
+   triples: string[][3] | list: string[] | scales: (number|null)[] | code: string */
+
+const APP = "dp-inquiry", SCHEMA = 1;
+const $ = (s, r) => (r || document).querySelector(s);
+const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
+
+function el(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "html") e.innerHTML = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+}
+
+/* 머티리얼 아이콘(Google Material Symbols). 이모지 대신 쓴다. name 은 아이콘 이름(예: "send"). */
+function ico(name, cls) { return el("span", { class: "ms" + (cls ? " " + cls : ""), "aria-hidden": "true" }, name); }
+const icoHtml = (name, cls) => `<span class="ms${cls ? " " + cls : ""}" aria-hidden="true">${name}</span>`;
+function autosize(t) { if (t.classList.contains("code")) return; t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
+function toast(msg) {
+  let t = $(".toast"); if (!t) { t = el("div", { class: "toast" }); document.body.append(t); }
+  t.textContent = msg; t.classList.add("on"); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove("on"), 2400);
+}
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+function safeName(s) { return String(s || "").trim().replace(/[\\/:*?"<>|\s]+/g, "_"); }
+function stamp(d) { d = d || new Date(); const p = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; }
+
+/* ---------- 응답 여부 ---------- */
+const nonEmpty = s => typeof s === "string" && s.trim() !== "";
+function isAnswered(it, v) {
+  if (v == null) return false;
+  switch (it.type) {
+    case "text": return nonEmpty(v);
+    case "code": return nonEmpty(v) && v.trim() !== (it.starter || "").trim();
+    case "choice": return v.sel != null;
+    case "multi": return Array.isArray(v.sel) && v.sel.length > 0;
+    case "table": return Array.isArray(v) && v.some(r => Array.isArray(r) && r.some(nonEmpty));
+    case "sort": return Object.values(v).some(x => x !== "" && x != null);
+    case "triples": return Array.isArray(v) && v.filter(r => r.every(nonEmpty)).length > 0;
+    case "list": return Array.isArray(v) && v.some(nonEmpty);
+    case "scales": return Array.isArray(v) && v.some(x => x != null);
+  }
+  return false;
+}
+const ANSWERABLE = it => it.type !== "info";
+function weekProgress(week, answers) {
+  let total = 0, done = 0;
+  for (const st of week.stages) for (const it of st.items) if (ANSWERABLE(it) && !it.optional) { total++; if (isAnswered(it, answers[it.id])) done++; }
+  return { total, done };
+}
+/* ---------- 입력 위젯 ---------- */
+function taInput(val, onChange, o) {
+  o = o || {};
+  const t = el("textarea", { rows: o.rows || 3, placeholder: o.placeholder || "", class: o.code ? "code" : "", spellcheck: o.code ? "false" : null });
+  t.value = val || "";
+  t.addEventListener("input", () => { autosize(t); onChange(t.value); });
+  if (o.code) t.addEventListener("keydown", e => {
+    if (e.key === "Tab") { e.preventDefault(); const s = t.selectionStart; t.setRangeText("    ", s, t.selectionEnd, "end"); onChange(t.value); }
+  });
+  requestAnimationFrame(() => autosize(t));
+  setTimeout(() => autosize(t), 60);
+  return t;
+}
+
+/* 안내문 속 예제 코드(<pre><code>)를 실행·편집 가능한 칸으로 바꾼다. 고친 내용은 저장하지 않는다. */
+function enhanceCode(root) {
+  $$("pre", root).forEach(pre => {
+    const c = pre.querySelector("code"); if (!c) return;
+    const code = c.textContent;
+    pre.replaceWith(PyRun.mountEditor({ code, minRows: 3, label: "예제 코드 — 실행하거나 고쳐 볼 수 있어요" }).el);
+  });
+  return root;
+}
+
+function renderInput(it, val, set) {
+  switch (it.type) {
+    case "info": return enhanceCode(el("div", { html: it.html || "" }));
+    case "text": return taInput(val, set, { rows: it.rows || 3, placeholder: (it.hint || "").replace(/<[^>]+>/g, "") });
+    case "code": {
+      const ed = PyRun.mountEditor({
+        code: val == null ? (it.starter || "") : val, starter: it.starter || "", minRows: 8, label: "코드 작성",
+        example: it.answer, exampleTitle: "예시 코드 (정답 예시)", onChange: set,
+      });
+      return ed.el;
+    }
+    case "choice": case "multi": {
+      const multi = it.type === "multi", cur = val || { sel: multi ? [] : null, why: "" };
+      const box = el("div", { class: "opts" });
+      it.options.forEach((o, i) => {
+        const inp = el("input", { type: multi ? "checkbox" : "radio", name: it.id });
+        inp.checked = multi ? cur.sel.includes(i) : cur.sel === i;
+        const lab = el("label", { class: "opt" + (inp.checked ? " sel" : "") }, inp, el("span", { html: o }));
+        inp.addEventListener("change", () => {
+          if (multi) cur.sel = $$("input", box).map((x, j) => x.checked ? j : -1).filter(j => j >= 0);
+          else cur.sel = i;
+          $$(".opt", box).forEach((l, j) => l.classList.toggle("sel", multi ? cur.sel.includes(j) : cur.sel === j));
+          set({ sel: cur.sel, why: cur.why });
+        });
+        box.append(lab);
+      });
+      const out = el("div", {}, box);
+      if (it.why !== false) {
+        const w = taInput(cur.why, v => { cur.why = v; set({ sel: cur.sel, why: v }); }, { rows: 2, placeholder: it.whyHint || "그렇게 고른 이유를 적어 보세요." });
+        out.append(el("div", { class: "why" }, el("label", {}, "이유·근거"), w));
+      }
+      return out;
+    }
+    case "table": {
+      const cur = (val || []).map(r => r.slice());
+      const R = it.rows.length, C = it.cols.length;
+      for (let r = 0; r < R; r++) { cur[r] = cur[r] || []; for (let c = 0; c < C; c++) cur[r][c] = cur[r][c] || ""; }
+      const thead = el("thead", {}, el("tr", {}, el("th", {}, it.corner || ""), it.cols.map(c => el("th", {}, c))));
+      const tbody = el("tbody", {}, it.rows.map((rl, r) => el("tr", {}, el("th", { html: rl }),
+        it.cols.map((_, c) => el("td", {}, taInput(cur[r][c], v => { cur[r][c] = v; set(cur.map(x => x.slice())); }, { rows: 2 }))))));
+      return el("div", { class: "tbl-wrap" }, el("table", { class: "grid" }, thead, tbody));
+    }
+    case "sort": {
+      const cur = Object.assign({}, val || {});
+      return el("div", {}, it.cards.map((c, i) => {
+        const s = el("select", {}, el("option", { value: "" }, "— 고르기 —"), it.buckets.map((b, j) => el("option", { value: j }, b)));
+        s.value = cur[i] == null ? "" : String(cur[i]);
+        s.addEventListener("change", () => { if (s.value === "") delete cur[i]; else cur[i] = Number(s.value); set(Object.assign({}, cur)); });
+        return el("div", { class: "sortrow" }, el("div", { html: c }), s);
+      }));
+    }
+    case "triples": {
+      let rows = (val && val.length ? val : Array.from({ length: it.min || 3 }, () => ["", "", ""])).map(r => r.slice());
+      const wrap = el("div"), dl = el("datalist", { id: "dl-" + it.id }, (it.relations || []).map(r => el("option", { value: r })));
+      const emit = () => set(rows.map(r => r.slice()));
+      const draw = () => {
+        wrap.replaceChildren(dl, ...rows.map((r, i) => {
+          const mk = (k, ph, list) => { const x = el("input", { type: "text", placeholder: ph, list: list ? "dl-" + it.id : null }); x.value = r[k]; x.addEventListener("input", () => { r[k] = x.value; emit(); }); return x; };
+          return el("div", { class: "triple" }, mk(0, "개념 A"), mk(1, "관계(→)", true), mk(2, "개념 B"),
+            el("button", { class: "xbtn", type: "button", title: "삭제", onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push(["", "", ""]); emit(); draw(); } }, "×"));
+        }), el("button", { class: "btn small addbtn", type: "button", onclick: () => { rows.push(["", "", ""]); draw(); } }, "+ 관계 추가"));
+      };
+      draw(); return wrap;
+    }
+    case "list": {
+      let rows = (val && val.length ? val : Array(it.n || 3).fill("")).slice();
+      const wrap = el("div"), emit = () => set(rows.slice());
+      const draw = () => {
+        wrap.replaceChildren(...rows.map((r, i) => {
+          const x = el("input", { type: "text", placeholder: (it.hint || "").replace(/<[^>]+>/g, "") }); x.value = r;
+          x.addEventListener("input", () => { rows[i] = x.value; emit(); });
+          return el("div", { class: "listrow" }, el("span", { class: "n" }, i + 1 + "."), x,
+            el("button", { class: "xbtn", type: "button", title: "삭제", onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push(""); emit(); draw(); } }, "×"));
+        }), el("button", { class: "btn small addbtn", type: "button", onclick: () => { rows.push(""); draw(); const ins = $$("input", wrap); ins[ins.length - 1].focus(); } }, "+ 칸 추가"));
+      };
+      draw(); return wrap;
+    }
+    case "scales": {
+      const cur = (val || []).slice(); while (cur.length < it.items.length) cur.push(null);
+      const lo = (it.labels || ["전혀 아니다", "매우 그렇다"]);
+      return el("div", {}, it.items.map((s, i) => el("div", { class: "scale-row" }, el("div", { html: s }),
+        el("div", {}, el("div", { class: "scale-pts" }, [1, 2, 3, 4, 5].map(n => {
+          const inp = el("input", { type: "radio", name: it.id + "-" + i, value: n }); inp.checked = cur[i] === n;
+          inp.addEventListener("change", () => { cur[i] = n; set(cur.slice()); });
+          return el("label", {}, inp, el("span", {}, n));
+        })), el("div", { class: "scale-ends" }, el("span", {}, lo[0]), el("span", {}, lo[1]))))));
+    }
+  }
+  return el("div", {}, "(지원하지 않는 문항 유형)");
+}
+
+/* ---------- 상태 ---------- */
+function newState() { return { app: APP, schema: SCHEMA, student: { name: "", number: "", klass: "" }, answers: {}, feedback: {}, saved: null }; }
+function validState(d) { return d && d.app === APP && d.answers && typeof d.answers === "object"; }
+function initTheme() {
+  const t = lsGet("dp-theme"); if (t) document.documentElement.dataset.theme = t;
+  /* 로그인 화면과 본 화면에 토글 버튼이 따로 있고 initTheme 가 두 번 불릴 수 있으므로, 모든 버튼에 한 번씩만 처리기를 붙인다(중복되면 한 번 눌러도 두 번 뒤집혀 안 바뀐다). */
+  document.querySelectorAll(".theme-toggle").forEach(b => {
+    if (b.dataset.bound) return; b.dataset.bound = "1";
+    b.addEventListener("click", () => {
+      const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
+      r.dataset.theme = dark ? "light" : "dark"; lsSet("dp-theme", r.dataset.theme);
+    });
+  });
+}
+const STAGE_NO = { engage: 1, find: 2, sort: 3, general: 4, transfer: 5, reflect: 6 };
+</script>
+<script>const TB_DATA = {"chapters": [{"slug": "00-intro", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "why-patterns", "title": "1. 왜 패턴인가"}, {"id": "principles-revisited", "title": "2. 세 원칙의 재해석: 원칙에서 패턴으로"}, {"id": "gof-anatomy", "title": "3. 패턴을 읽는 법"}, {"id": "python-lens", "title": "4. 파이썬이라는 렌즈"}, {"id": "how-to-read", "title": "5. 이 교재의 구성과 사용법"}, {"id": "pattern-map", "title": "6. 15개 패턴 지도"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "서론", "full": "서론: OOP 원리에서 패턴으로", "subtitle": "원리를 알면서도 설계가 막히는 순간, 패턴은 무엇을 더해 주는가", "part": "", "group": "intro"}, {"slug": "01-factory-method", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "팩토리 메서드", "full": "팩토리 메서드 (Factory Method)", "subtitle": "'언제 만들지'는 프레임워크가, '무엇을 만들지'는 하위 클래스가", "part": "생성 패턴", "group": "create"}, {"slug": "02-abstract-factory", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "추상 팩토리", "full": "추상 팩토리 (Abstract Factory)", "subtitle": "함께 쓰여야 하는 객체들을, 섞이지 않게 한 번에", "part": "생성 패턴", "group": "create"}, {"slug": "03-builder", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "빌더", "full": "빌더 (Builder)", "subtitle": "한 번에 만들기 어려운 객체를, 단계적으로 읽히게 조립하기", "part": "생성 패턴", "group": "create"}, {"slug": "04-singleton", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "싱글턴", "full": "싱글턴 (Singleton)", "subtitle": "'하나여야 한다'와 '어디서든 얻는다'를 떼어 놓기", "part": "생성 패턴", "group": "create"}, {"slug": "05-adapter", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "어댑터", "full": "어댑터 (Adapter)", "subtitle": "고칠 수 없는 남의 인터페이스를 우리 언어로 번역하기", "part": "구조 패턴", "group": "struct"}, {"slug": "06-decorator", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "데코레이터", "full": "데코레이터 (Decorator)", "subtitle": "같은 인터페이스를 유지한 채 책임을 겹겹이 덧입히기", "part": "구조 패턴", "group": "struct"}, {"slug": "07-composite", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "컴포지트", "full": "컴포지트 (Composite)", "subtitle": "부분과 전체를 같은 질문으로 다루기", "part": "구조 패턴", "group": "struct"}, {"slug": "08-facade", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "퍼사드", "full": "퍼사드 (Facade)", "subtitle": "복잡한 서브시스템 앞에 단순한 정문을 하나 두기", "part": "구조 패턴", "group": "struct"}, {"slug": "09-proxy", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "프록시", "full": "프록시 (Proxy)", "subtitle": "같은 얼굴을 한 대리인이 실제 객체로 가는 길을 통제하기", "part": "구조 패턴", "group": "struct"}, {"slug": "10-strategy", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "전략", "full": "전략 (Strategy)", "subtitle": "교체 가능한 알고리즘을 객체로, 그리고 함수로", "part": "행위 패턴", "group": "behave"}, {"slug": "11-observer", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "옵저버", "full": "옵저버 (Observer)", "subtitle": "변화를 알리는 쪽이 듣는 쪽을 모르게 하기", "part": "행위 패턴", "group": "behave"}, {"slug": "12-command", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "커맨드", "full": "커맨드 (Command)", "subtitle": "요청을 객체로 만들어 되돌리고, 묶고, 보내기", "part": "행위 패턴", "group": "behave"}, {"slug": "13-state", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "상태", "full": "상태 (State)", "subtitle": "행동이 상태에 따라 달라질 때, 분기 대신 객체를 바꾼다", "part": "행위 패턴", "group": "behave"}, {"slug": "14-template-method", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "템플릿 메서드", "full": "템플릿 메서드 (Template Method)", "subtitle": "절차의 골격은 한 곳에 고정하고, 달라지는 단계만 열어 둔다", "part": "행위 패턴", "group": "behave"}, {"slug": "15-iterator", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "context", "title": "1. 상황"}, {"id": "naive", "title": "2. 순진한 설계와 그 한계"}, {"id": "structure", "title": "3. 패턴의 구조"}, {"id": "implementation", "title": "4. 패턴 적용"}, {"id": "pythonic", "title": "5. 파이썬다운 변형"}, {"id": "tradeoffs", "title": "6. 트레이드오프와 관련 패턴"}, {"id": "exercises", "title": "7. 연습문제"}], "title": "반복자", "full": "반복자 (Iterator)", "subtitle": "내부 표현을 감춘 채 순서대로 꺼내기, 그리고 언어가 흡수한 패턴", "part": "행위 패턴", "group": "behave"}, {"slug": "99-summary", "sections": [{"id": "goals", "title": "학습 목표"}, {"id": "look-alikes", "title": "1. 닮은 패턴 구별하기"}, {"id": "case-study", "title": "2. 사례 연구: 로봇 창고"}, {"id": "combinations", "title": "3. 자주 쓰이는 조합"}, {"id": "principles", "title": "4. 원칙으로 되짚기"}, {"id": "python-absorption", "title": "5. 파이썬이 흡수한 패턴들"}, {"id": "smells", "title": "6. 냄새에서 후보 패턴으로"}, {"id": "anti-patterns", "title": "7. 패턴 과잉 체크리스트"}, {"id": "exercises", "title": "8. 연습문제"}], "title": "종합", "full": "종합: 패턴 비교와 조합", "subtitle": "닮은 패턴을 의도로 가르고, 변경 축만큼만 패턴을 넣기", "part": "", "group": "intro"}]};</script>
+<script>"use strict";
+/* 학생 로그인(학교 Google 계정)과 개인정보 수집·이용 동의. 학습지와 교재 사본이 같은 주소라 한 번 로그인·동의하면 두 화면이 함께 쓴다.
+   이 파일이 실린 화면(Firebase 호스팅의 학습지·교재 장)은 '학교 계정 로그인 + 현재 문구에 동의'를 마치기 전에는 쓸 수 없다:
+   전체 화면 덮개(로그인 안내 → 동의 창)가 닫히지 않는다. 동의한 학생에게는 동의 관련 화면·버튼이 더 이상 나타나지 않으며,
+   철회·초기화는 교사만 한다(교사 화면 [진도표]의 동의 현황, 서버 규칙도 학생의 삭제·변경을 막는다).
+   StudentAuth.get() 은 동의까지 마친 계정만 돌려주므로 monitor.js·textbook-monitor.js·assistant.js 는 동의 전에는 아무것도 보내지 않는다.
+   서버(firestore.rules·functions)가 다시 확인한다. 필요한 전역: FB(fb.js), core.js(el, ico, $). */
+
+/* ---------- 개인정보 수집·이용 동의 ----------
+   동의 기록은 consents/{uid}(버전·선택 항목·서버 시각). 문구를 바꾸면 VERSION 을 올린다 → 학생은 새 문구로 다시 동의한다.
+   VERSION 은 firestore.rules 의 consentVersion(), firebase/functions/config.js 의 CONSENT_VERSION 과 같아야 한다(functions 테스트가 확인). */
+const Consent = (() => {
+  const VERSION = "2026-11-06";
+  let ov = null, kind = "";
+  const hide = () => { if (ov) { ov.remove(); ov = null; kind = ""; document.body.classList.remove("cs-lock"); } };
+  const sec = (title, ...body) => el("section", { class: "cs-sec" }, el("h4", {}, title), ...body);
+  const li = (...k) => el("li", {}, ...k);
+
+  /* 로그인·확인 중·오류 안내(작은 상자) */
+  function gateBox(k) {
+    const msg = el("div", { class: "cs-msg", role: "alert" });
+    const logoutBtn = el("button", { type: "button", class: "qbtn small", onclick: () => StudentAuth.logout() }, "로그아웃");
+    const body = k === "login"
+      ? [el("p", {}, "이 화면은 학교 Google 계정(@" + FB.domain + ")으로 로그인하고 ", el("b", {}, "개인정보 수집·이용에 동의"), "한 뒤에 볼 수 있어요."),
+         el("div", { class: "cs-btns" }, el("button", { type: "button", class: "qbtn primary", onclick: async () => { msg.textContent = ""; msg.textContent = (await StudentAuth.login()) || ""; } }, ico("login"), "학교 계정으로 로그인")), msg]
+      : k === "error"
+      ? [el("p", {}, "동의 여부를 확인하지 못했어요. 인터넷 연결을 확인한 뒤 다시 시도해 주세요."),
+         el("div", { class: "cs-btns" }, el("button", { type: "button", class: "qbtn primary", onclick: () => location.reload() }, ico("refresh"), "다시 시도"), logoutBtn)]
+      : [el("p", {}, "확인하는 중이에요…")];
+    return el("div", { class: "cs-box cs-gate", role: "dialog", "aria-modal": "true", "aria-labelledby": "cs-title" },
+      el("h3", { id: "cs-title" }, ico(k === "login" ? "lock" : "hourglass_top", "fill"), k === "login" ? "로그인이 필요해요" : "잠시만 기다려 주세요"), ...body);
+  }
+
+  const AI_LABEL = "AI 도우미를 쓸 때 질문·답이 기록되고 질문·사진·화면의 글이 Google(Gemini)에 전달되는 데 동의해요.";
+  const aiSection = note => sec("3. AI 도우미 이용 — 선택",
+    el("ul", {},
+      li("질문, 사진을 보냈는지(사진 파일은 저장하지 않아요), AI의 답, 질문할 때 보던 화면의 글. 주고받은 내용은 ", el("b", {}, "담당 교사가 볼 수 있게 기록"), "돼요."),
+      li("질문·사진·화면의 글은 답을 만들기 위해 ", el("b", {}, "Google(Gemini API, Google LLC, 미국)에 전달"), "돼요(국외 이전). 이름·학번·연락처 같은 개인정보는 질문에 쓰지 마세요.")),
+    el("p", { class: "cs-dim" }, note));
+
+  /* 동의 창: 필수 항목에 체크해야 시작할 수 있다. 동의하지 않으면 로그아웃되고 화면은 계속 막혀 있다. 한 번 동의하면 다시 나타나지 않는다. */
+  function agreeBox() {
+    const acct = StudentAuth.account(), msg = el("div", { class: "cs-msg", role: "alert" });
+    const req = el("input", { type: "checkbox", id: "cs-req" }), ai = el("input", { type: "checkbox", id: "cs-ai" });
+    const go = el("button", { type: "button", class: "qbtn primary cs-go" }, ico("task_alt"), "동의하고 시작하기");
+    const sync = () => { go.disabled = !req.checked; };
+    req.addEventListener("change", sync); sync();
+    go.addEventListener("click", async () => {
+      msg.textContent = ""; go.disabled = true;
+      try { await FB.saveConsent(VERSION, ai.checked); }                            // 저장되면 구독이 알려 주어 StudentAuth 가 덮개를 걷는다
+      catch (e) { msg.textContent = "저장하지 못했어요: " + FB.fbErr(e); sync(); }
+    });
+    return el("div", { class: "cs-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "cs-title" },
+      el("h3", { id: "cs-title" }, ico("verified_user", "fill"), "개인정보 수집·이용 동의"),
+      el("p", { class: "cs-lead" }, el("b", {}, "동의해야 이 화면을 볼 수 있어요. "), "아래 내용을 끝까지 읽고 선택해 주세요. 한 번 동의하면 다시 묻지 않아요.",
+        acct ? el("span", { class: "cs-acct" }, " 로그인한 계정: " + acct.email) : null),
+      el("div", { class: "cs-scroll", tabindex: "0" },
+        sec("1. 수집·이용 목적", el("p", {}, "수업 중 학습 진도 확인과 학습 지원·피드백, (선택) AI 도우미가 질문에 답하기 위해서예요.")),
+        sec("2. 수집·제공하는 개인정보 — 필수",
+          el("ul", {},
+            li(el("b", {}, "학번, 성명, 이메일"), " — 학교 Google 계정에 등록된 정보"),
+            li(el("b", {}, "학습 이력 정보"), " — 교재에서 읽은 장·절, 학습지에서 마친 문항과 지금 있던 곳, 장·절별 체류 시간, 활동 시간(입력·스크롤이 있던 시간), 마지막 활동 시각, 이 화면을 보고 있는지(다른 탭·창으로 옮겼는지)와 벗어난 횟수·시간"),
+            li(el("b", {}, "교재 코드 편집기에 학생이 단 주석·고친 코드"), " — 교재의 예제 코드와 연습문제 코드를 고치거나 주석(#)을 달면 자동 저장되고, 고친 코드 전체와 새로 쓴 줄이 서버에 저장돼요. 주석에는 이름·연락처 같은 개인정보를 쓰지 마세요."),
+            li(el("b", {}, "선생님께 보낸 질문"), " — [선생님께 질문]을 쓸 때만: 질문 글, 보낸 사진, 질문할 때 보던 화면의 제목과 고른 글. 담당 교사가 보고 답해요. AI 도우미와 달리 보낸 사진은 선생님이 볼 수 있게 저장돼요.")),
+          el("p", {}, "위 정보는 ", el("b", {}, "수업 담당 교사에게 제공"), "되어 교사 화면에 표시돼요. 그 밖의 사람이나 기관에는 제공하지 않아요."),
+          el("p", { class: "cs-dim" }, "수집하지 않는 것: 학습지에 쓴 글의 내용, 키 입력, 화면 내용, 보고 있는 주소.")),
+        aiSection("선택 항목에 동의하지 않아도 필수 항목에 동의하면 이 화면을 볼 수 있어요. 지금 동의하지 않아도 나중에 AI 도우미 창에서 [AI 도우미 이용에 동의하기]로 직접 동의할 수 있어요. 한 번 동의한 선택 항목을 철회하려면 담당 교사에게 요청해야 해요."),
+        sec("4. 보유·이용 기간", el("p", {}, "이 과목의 수업이 끝나면 담당 교사가 지체 없이 삭제해요.")),
+        sec("5. 동의하지 않을 권리와 철회",
+          el("ul", {},
+            li("동의하지 않을 수 있어요. 다만 동의하지 않으면 이 화면(교재·학습지)을 볼 수 없어요."),
+            li("동의한 뒤에 철회하거나 삭제를 원하면 담당 교사에게 요청해요. 교사가 동의를 초기화하면 새로 모으는 것이 멈추고 다시 동의해야 해요."))),
+        el("p", { class: "cs-dim" }, `문구 버전 ${VERSION}`)),
+      el("label", { class: "cs-ck", for: "cs-req" }, req, el("span", {}, el("b", { class: "cs-tag" }, "필수"), " 위 개인정보(학번, 성명, 이메일, 학습 이력 정보)를 수집·이용하고 수업 담당 교사에게 제공하는 데 동의해요.")),
+      el("label", { class: "cs-ck", for: "cs-ai" }, ai, el("span", {}, el("b", { class: "cs-tag opt" }, "선택"), " " + AI_LABEL)),
+      msg,
+      el("div", { class: "cs-btns" }, go, el("span", { class: "grow" }),
+        el("button", { type: "button", class: "qbtn small", onclick: () => StudentAuth.logout() }, "동의하지 않아요(로그아웃)")));
+  }
+
+  /* 덮개를 k 모양으로 보인다: "loading" | "login" | "error" | "agree". 같은 모양이 이미 떠 있으면 그대로 둔다(체크 상태가 지워지지 않게). */
+  function show(k) {
+    if (ov && kind === k) return;
+    const box = k === "agree" ? agreeBox() : gateBox(k);
+    if (!ov) { ov = el("div", { class: "cs-overlay" }); document.body.append(ov); document.body.classList.add("cs-lock"); }
+    ov.replaceChildren(box); kind = k;
+    const f = box.querySelector ? box.querySelector("input,button") : null; if (f && f.focus) f.focus();
+  }
+
+  /* 필수 동의만 한 학생이 나중에 AI 도우미(선택 항목)에만 따로 동의하는 창. 동의(false → true)만 학생이 직접 할 수 있고, 철회는 교사만 한다(서버 규칙). 화면을 막지 않으며 [취소]·ESC·바깥 클릭으로 닫는다. */
+  let opt = null;
+  const closeOpt = () => { if (opt) { document.removeEventListener("keydown", opt.esc); opt.ov.remove(); opt = null; } };
+  function optIn() {
+    if (opt || !StudentAuth.get() || StudentAuth.aiOk()) return;
+    const msg = el("div", { class: "cs-msg", role: "alert" }), ck = el("input", { type: "checkbox", id: "cs-opt-ai" });
+    const go = el("button", { type: "button", class: "qbtn primary cs-go", disabled: true }, ico("task_alt"), "동의하기");
+    ck.addEventListener("change", () => { go.disabled = !ck.checked; });
+    go.addEventListener("click", async () => {
+      msg.textContent = ""; go.disabled = true;
+      try { await FB.saveConsent(VERSION, true); closeOpt(); }                       // 저장되면 구독이 알려 주어 AI 도우미 안내가 바뀐다
+      catch (e) { msg.textContent = "저장하지 못했어요: " + FB.fbErr(e); go.disabled = !ck.checked; }
+    });
+    const box = el("div", { class: "cs-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "cs-opt-title", onclick: e => e.stopPropagation() },
+      el("h3", { id: "cs-opt-title" }, ico("verified_user", "fill"), "AI 도우미 이용 동의(선택)"),
+      el("div", { class: "cs-scroll", tabindex: "0" }, aiSection("동의하지 않아도 교재·학습지는 계속 볼 수 있어요. 한 번 동의한 뒤에 철회하려면 담당 교사에게 요청해야 해요.")),
+      el("label", { class: "cs-ck", for: "cs-opt-ai" }, ck, el("span", {}, el("b", { class: "cs-tag opt" }, "선택"), " " + AI_LABEL)),
+      msg, el("div", { class: "cs-btns" }, go, el("span", { class: "grow" }), el("button", { type: "button", class: "qbtn small", onclick: closeOpt }, "취소")));
+    const ov2 = el("div", { class: "cs-overlay", onclick: closeOpt }, box), esc = e => { if (e.key === "Escape") closeOpt(); };
+    opt = { ov: ov2, esc }; document.addEventListener("keydown", esc); document.body.append(ov2); ck.focus();
+  }
+  return { VERSION, show, hide, kind: () => kind, optIn };
+})();
+
+const StudentAuth = (() => {
+  /* acct: 로그인한 학교 계정, consent: 내 동의 문서(undefined = 아직 모름·읽기 실패, null = 없음). get() 은 acct 와 현재 버전의 동의가 모두 있어야 계정을 돌려준다.
+     ready: 로그인 상태를 처음 확인했는가, consentErr: 동의 문서를 읽지 못했는가(덮개에 다시 시도를 보인다). */
+  let acct = null, consent = undefined, consentErr = false, ready = false, unwatch = null, lastSig = ""; const subs = [];
+  const mine = u => (u && !u.isAnonymous && (u.email || "").toLowerCase().endsWith("@" + FB.domain)) ? u : null;
+  const consentOk = c => !!(c && c.version === Consent.VERSION);
+  const effective = () => (acct && consentOk(consent)) ? acct : null;
+  /* 덮개를 상태에 맞추고, 상태가 바뀌었으면(계정·동의 여부·선택 항목) 구독자에게 알린다. */
+  function sync() {
+    if (!ready) Consent.show("loading");
+    else if (!acct) Consent.show("login");
+    else if (consent === undefined) Consent.show(consentErr ? "error" : "loading");
+    else if (!consentOk(consent)) Consent.show("agree");        // 동의한 적 없음·교사가 초기화·문구 버전이 바뀜
+    else Consent.hide();
+    const sig = [acct && acct.uid, consentOk(consent), !!(consent && consent.ai)].join("|");
+    if (sig === lastSig) return; lastSig = sig;
+    subs.forEach(f => { try { f(effective()); } catch (e) {} });
+  }
+  function setAcct(u) {
+    const next = mine(u), changed = (next && next.uid) !== (acct && acct.uid);
+    acct = next; ready = true;
+    if (changed) {
+      consent = undefined; consentErr = false; if (unwatch) { unwatch(); unwatch = null; }
+      if (acct) { const uid = acct.uid;
+        FB.watchMyConsent(uid, c => { if (acct && acct.uid === uid) { consentErr = c === undefined; consent = c; sync(); } })
+          .then(f => { if (acct && acct.uid === uid && !unwatch) unwatch = f; else f(); }).catch(() => { if (acct && acct.uid === uid) { consentErr = true; sync(); } }); }
+    }
+    sync();
+  }
+  async function init() {
+    sync();                                                        // 로그인 상태를 알기 전에도 화면을 먼저 가린다
+    try { setAcct(await FB.currentUser()); } catch (e) { setAcct(null); }
+    FB.onAuth(u => setAcct(u)).catch(() => {});
+  }
+  /* 로그인 창을 띄운다. 학교 계정이 아니면 바로 로그아웃하고 이유를 돌려준다. 성공하면 null, 실패하면 안내 문장. 동의가 없으면 로그인 직후 동의 창이 뜬다. */
+  async function login() {
+    try {
+      const r = await FB.signIn();
+      if (!mine(r.user)) { await FB.signOut(); return `학교 계정(@${FB.domain})으로 로그인해 주세요.`; }
+      return null;
+    } catch (e) {
+      if (/popup-closed|cancelled|popup_closed/.test(e.code || "")) return null;
+      return /popup-blocked/.test(e.code || "") ? "로그인 창이 막혔어요. 브라우저의 팝업 허용을 켜 주세요." : "로그인하지 못했어요: " + FB.fbErr(e);
+    }
+  }
+  /* 계정(uid)별 저장소 키(읽은 절·활동 시간). 로그인 전에는 "-anon" */
+  const key = base => base + "-" + (acct ? acct.uid : "anon");
+  return { init, login, logout: () => FB.signOut(), get: effective, key, onChange: f => subs.push(f),
+           account: () => acct,                                         // 로그인한 계정(동의 전이어도)
+           aiOk: () => !!(effective() && consent && consent.ai === true),
+           optInAi: () => Consent.optIn() };                              // AI 도우미(선택 항목)에만 나중에 동의하는 창   // AI 도우미(선택 항목)에 동의했는가
+})();
+
+/* 이 화면을 보고 있는지(탭 가림·창 포커스). 브라우저가 알려 주는 두 신호만 쓴다:
+     hidden = 다른 탭으로 옮겼거나 창을 최소화해 이 탭이 가려짐(visibilitychange),
+     blur   = 이 탭은 보이지만 다른 창·프로그램을 눌러 포커스를 잃음(blur),
+     on     = 보이고 포커스도 있음.
+   무엇을 보고 있는지(주소·제목·내용)는 브라우저가 알려 주지 않으므로 수집하지 않는다.
+   전달: 지금 상태(view)와 그 상태가 된 시각(viewAt), 이탈 횟수(leaves = on 에서 벗어난 횟수), 이탈한 시간 합계(awayMs).
+   횟수·시간은 이 브라우저의 localStorage 에 계정(uid)별로 쌓는다. 학생 안내 줄의 문구는 이 목록과 같게 유지한다. */
+const FocusTrack = (() => {
+  const now = () => Date.now();
+  const compute = () => document.visibilityState === "hidden" ? "hidden" : (document.hasFocus() ? "on" : "blur");
+  const K = () => StudentAuth.key("dp-inquiry-student-focus");
+  let state = compute(), since = now(), leaves = 0, awayMs = 0, awaySince = state === "on" ? 0 : now(); const subs = [];
+  function load() {
+    let d = {}; try { d = JSON.parse(lsGet(K()) || "{}"); } catch (e) {}
+    leaves = Number(d.leaves) || 0; awayMs = Number(d.awayMs) || 0;
+  }
+  const save = () => lsSet(K(), JSON.stringify({ leaves, awayMs: Math.round(awayMs) }));
+  function update() {
+    const next = compute(); if (next === state) return;
+    const t = now();
+    if (state === "on") { leaves++; awaySince = t; }                                    // 이 화면에서 벗어남
+    else if (next === "on") { awayMs += t - awaySince; awaySince = 0; }                // 돌아옴
+    state = next; since = t; save(); subs.forEach(f => { try { f(state); } catch (e) {} });
+  }
+  ["visibilitychange", "blur", "focus"].forEach(ev => (ev === "visibilitychange" ? document : window).addEventListener(ev, update));
+  StudentAuth.onChange(() => { load(); });
+  /* 서버로 보낼 값(벗어나 있는 중이면 그 시간도 합계에 더한다) */
+  const snapshot = () => ({ view: state, viewAt: since, leaves, awayMs: Math.round(awayMs + (state !== "on" && awaySince ? now() - awaySince : 0)) });
+  return { snapshot, onChange: f => subs.push(f) };
+})();
+</script>
+<script>"use strict";
+/* 학생 AI 도우미(학습지·호스팅 교재 공용). 오른쪽 아래 아이콘을 누르면 대화창이 열린다.
+   질문은 글 또는 사진, 답은 글. 학생이 지금 보고 있는 화면(교재의 절·학습지의 문항)과 드래그해 고른 글을 함께 보낸다.
+   교사가 켜 둔 동안(config/assistant.on)에만 아이콘이 보이고, 학교 Google 계정으로 로그인해야 쓸 수 있다.
+   질문과 답은 서버에 기록되어 선생님이 볼 수 있고, 학생은 기록을 지울 수 없다. 화면의 대화창은 [새 대화]로 비울 수 있지만 서버 기록은 그대로다.
+   질문은 학생별·장별로 횟수가 정해져 있다(기본 40번, 선생님이 학생별로 가감). 호스트가 getContext 의 chapter(교재 장 slug 또는 week1~5)를 주면 그 장의 남은 횟수를 보여 준다.
+   필요한 전역: el, ico, $, FB(fb.js), StudentAuth(student-auth.js). 호스트가 getContext() => {kind, title, text, selection} 를 준다. */
+const Assistant = (() => {
+  const MAX_SIDE = 1280, QUALITY = 0.82, MAX_BYTES = 1_300_000;
+  let enabled = false, getContext = () => ({}), fab = null, panel = null, log = null, cp = null, ctxChip = null, leftEl = null;
+  let busy = false, history = [], started = false, quotaFor = null, hist = null, histList = null, histBefore = 0;
+
+  /* ---------- 사진: 크기를 줄여 JPEG 으로(전송량·비용 절약) ---------- */
+  /* sides: 시도할 가로세로 상한(앞에서부터), maxBytes: 이 크기 아래로 줄어들 때까지 화질을 낮춘다. AI 도우미는 한 번(1280px, 1.3MB), 선생님께 묻기는 문서 한도 때문에 더 작게 줄인다. */
+  async function shrink(file, maxBytes, sides) {
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) throw new Error("JPG·PNG·WebP 사진만 보낼 수 있어요.");
+    const bmp = await createImageBitmap(file), max = maxBytes || MAX_BYTES; let url = "";
+    for (const side of (sides || [MAX_SIDE])) {
+      const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+      let q = QUALITY; url = c.toDataURL("image/jpeg", q);
+      while (url.length * 3 / 4 > max && q > 0.4) { q -= 0.15; url = c.toDataURL("image/jpeg", q); }
+      if (url.length * 3 / 4 <= max) break;
+    }
+    if (url.length * 3 / 4 > max) throw new Error("사진이 너무 커요. 더 작은 사진을 보내 주세요.");
+    return { mime: "image/jpeg", data: url.split(",")[1], url };
+  }
+  /* 붙여넣기·끌어다 놓기로 들어온 데이터에서 이미지 파일을 찾는다(스크린샷은 files 가 아니라 items 로만 오는 브라우저가 있다) */
+  function imageFrom(dt) {
+    if (!dt) return null;
+    const f = [...(dt.files || [])].find(x => /^image\//.test(x.type)); if (f) return f;
+    const it = [...(dt.items || [])].find(x => x.kind === "file" && /^image\//.test(x.type)); return it ? it.getAsFile() : null;
+  }
+
+  /* ---------- 글·사진 입력란: AI 도우미와 선생님께 묻기가 같은 방식으로 쓴다 ----------
+     o = {placeholder, onSend(): 보내기(Enter·버튼), onError(msg): 사진 오류 안내, maxBytes?, sides?}
+     돌려주는 것: input(글 입력란), row(입력 줄), hint(사진 안내 줄), preview(첨부 미리보기), image(첨부한 사진 또는 null), setImage, setBusy, grow, wire(panel: 붙여넣기·끌어다 놓기 연결) */
+  function composer(o) {
+    let image = null;
+    const grow = () => { input.style.height = "auto"; input.style.height = Math.max(96, Math.min(180, input.scrollHeight)) + "px"; };      // 늘 여러 줄(최소 4줄)이 보이고, 길어지면 6~7줄까지 자란다
+    const input = el("textarea", { class: "ai-in", rows: 4, placeholder: o.placeholder, "aria-label": "질문 입력",
+      oninput: grow, onkeydown: e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); o.onSend(); } } });
+    const preview = el("div", { class: "ai-prev", hidden: true });
+    const setImage = im => {
+      image = im; preview.replaceChildren();
+      if (im) preview.append(el("img", { src: im.url, alt: "첨부한 사진" }), el("button", { type: "button", class: "ai-x", "aria-label": "사진 빼기", onclick: () => setImage(null) }, ico("close")));
+      preview.hidden = !im;
+    };
+    const pick = async file => {
+      if (!file) return;
+      try { setImage(await shrink(file, o.maxBytes, o.sides)); input.focus(); } catch (e) { o.onError(e.message || "사진을 불러오지 못했어요."); }
+    };
+    /* [붙여넣기] 버튼: 클립보드에 있는 이미지를 읽는다(브라우저가 허용할 때). 막히면 Ctrl/⌘+V 로 붙여넣는 방법을 알려 준다. */
+    const pasteFromClipboard = async () => {
+      try {
+        const items = await navigator.clipboard.read();
+        for (const it of items) { const t = it.types.find(x => /^image\//.test(x)); if (t) { await pick(new File([await it.getType(t)], "clipboard", { type: t })); return; } }
+        o.onError("클립보드에 이미지가 없어요. 이미지를 먼저 복사해 주세요(화면 캡처: Windows Win+Shift+S, Mac Cmd+Shift+Ctrl+4).");
+      } catch (e) { o.onError("브라우저가 클립보드 읽기를 막았어요. 이미지를 복사한 뒤 입력란을 누르고 Ctrl+V(Mac은 Cmd+V)로 붙여넣어 보세요."); }
+    };
+    const file = el("input", { type: "file", accept: "image/jpeg,image/png,image/webp", hidden: true, onchange: e => { pick(e.target.files[0]); e.target.value = ""; } });
+    const attach = el("button", { type: "button", class: "ai-ico", "aria-label": "사진 파일 첨부", title: "사진 파일 첨부", onclick: () => file.click() }, ico("add_photo_alternate"));
+    const pasteBtn = el("button", { type: "button", class: "ai-ico", "aria-label": "클립보드의 이미지 붙여넣기", title: "클립보드의 이미지 붙여넣기", onclick: pasteFromClipboard }, ico("content_paste"));
+    const send = el("button", { type: "button", class: "ai-send", "aria-label": "보내기", title: "보내기", onclick: o.onSend }, ico("send"));
+    const row = el("div", { class: "ai-row" }, el("span", { class: "ai-tools" }, attach, pasteBtn), input, send, file);
+    const hint = el("p", { class: "ai-hint" }, ico("image"), "사진: 이미지를 복사한 뒤 이 창에서 Ctrl+V(Mac은 Cmd+V), [붙여넣기] 버튼, 또는 끌어다 놓기로 올려요.");
+    /* 창 어디에서든 이미지를 붙여넣거나(Ctrl/Cmd+V) 끌어다 놓을 수 있다 */
+    const wire = panel => {
+      panel.addEventListener("paste", e => { const f = imageFrom(e.clipboardData); if (f) { e.preventDefault(); pick(f); } });
+      panel.addEventListener("dragover", e => { if ([...(e.dataTransfer ? e.dataTransfer.types : [])].includes("Files")) { e.preventDefault(); panel.classList.add("drop"); } });
+      panel.addEventListener("dragleave", e => { if (e.target === panel) panel.classList.remove("drop"); });
+      panel.addEventListener("drop", e => { const f = imageFrom(e.dataTransfer); panel.classList.remove("drop"); if (f) { e.preventDefault(); pick(f); } });
+    };
+    return { input, row, hint, preview, grow, setImage, wire, get image() { return image; }, setBusy: b => { send.disabled = b; input.disabled = b; } };
+  }
+  /* 오른쪽 아래 아이콘 묶음(선생님께 묻기가 위, AI 도우미가 아래). 처음 부르는 쪽이 만든다. */
+  function dock() {
+    let d = document.getElementById("fab-dock");
+    if (!d) { d = el("div", { id: "fab-dock", class: "fab-dock" }); document.body.append(d); }
+    return d;
+  }
+  /* 두 대화창은 같은 자리에 뜨므로 하나가 열리면 다른 하나는 닫는다 */
+  const announceOpen = who => document.dispatchEvent(new CustomEvent("dp-panel-open", { detail: who }));
+
+  /* ---------- 대화 ---------- */
+  function addMsg(who, text, img) {
+    const m = el("div", { class: "ai-msg " + who });
+    if (img) m.append(el("img", { src: img, alt: "보낸 사진", onload: toEnd }));
+    if (text) m.append(el("div", { class: "ai-txt" }, text));           // textContent 로만 넣는다(HTML 해석 없음)
+    log.append(m); toEnd(); return m;
+  }
+  /* 맨 아래(가장 최근 대화)로 이동. 사진이 늦게 불러와져 높이가 바뀌어도 따라간다 */
+  function toEnd() { if (!log) return; log.scrollTop = log.scrollHeight; requestAnimationFrame(() => { log.scrollTop = log.scrollHeight; }); }
+  function toggleNote(force) {
+    const n = document.getElementById("ai-note"), b = document.getElementById("ai-info-btn"); if (!n || !b) return;
+    const show = typeof force === "boolean" ? force : n.hidden; n.hidden = !show; b.setAttribute("aria-expanded", String(show));
+  }
+  /* ---------- 이전 대화 보기(목록 아이콘): 서버에 기록된 내 지난 질문·답을 최신부터 보여 준다 ---------- */
+  const fmtAt = ms => { const d = new Date(ms), z = n => String(n).padStart(2, "0"); return `${d.getFullYear()}.${z(d.getMonth() + 1)}.${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}`; };
+  function toggleHist(force) {
+    if (!hist) return;
+    const show = typeof force === "boolean" ? force : hist.hidden; hist.hidden = !show;
+    const b = document.getElementById("ai-hist-btn"); if (b) b.setAttribute("aria-expanded", String(show));
+    if (show) { toggleNote(false); loadHist(true); }
+  }
+  async function loadHist(first) {
+    if (first) { histList.replaceChildren(el("p", { class: "ai-hist-empty" }, "불러오는 중…")); histBefore = 0; }
+    if (!StudentAuth.get()) { histList.replaceChildren(el("p", { class: "ai-hist-empty" }, "학교 Google 계정으로 로그인하면 지난 대화를 볼 수 있어요.")); return; }
+    try {
+      const r = await FB.myChatHistory(histBefore);
+      if (first) histList.replaceChildren();
+      histList.querySelector(".ai-hist-more")?.remove();
+      if (first && !r.rows.length) { histList.append(el("p", { class: "ai-hist-empty" }, "아직 지난 대화가 없어요.")); return; }
+      r.rows.forEach(x => {
+        histList.append(el("article", { class: "ai-hist-item" },
+          el("div", { class: "ai-hist-meta" }, fmtAt(x.at) + (x.where ? " · " + x.where : "")),
+          el("div", { class: "ai-msg me" }, el("div", { class: "ai-txt" }, (x.question || "") + (x.hasImage ? "\n(사진을 함께 보냈어요)" : ""))),
+          el("div", { class: "ai-msg bot" + (x.refused ? " refused" : x.failed ? " err" : "") }, el("div", { class: "ai-txt" }, x.reply || (x.failed ? "답을 받지 못한 질문이에요." : "")))));
+        histBefore = x.at;
+      });
+      if (r.more) histList.append(el("button", { type: "button", class: "qbtn ai-hist-more", onclick: () => loadHist(false) }, "더 오래된 대화 보기"));
+    } catch (e) { histList.replaceChildren(el("p", { class: "ai-hist-empty" }, "지난 대화를 불러오지 못했어요. 잠시 뒤에 다시 시도해 주세요.")); }
+  }
+  function welcome() {
+    log.replaceChildren(); history = [];
+    addMsg("bot", "안녕하세요! 지금 보고 있는 화면에 대해 궁금한 것을 물어보세요. 글로 묻거나 사진(오류 화면, 필기)을 보낼 수 있어요.\n탐구 학습지 문항은 정답을 바로 알려 주지 않고, 생각할 단서를 드려요.\n질문 횟수는 장(주차)마다 따로 세요. 아래에서 이 장에 남은 횟수를 볼 수 있어요.\n선생님께 직접 묻고 싶을 때는 이 아이콘 바로 위의 [선생님께 질문]을 눌러요.");
+  }
+  function refreshCtx() {
+    const c = getContext() || {};
+    ctxChip.replaceChildren(ico("visibility"), `AI가 보는 화면: ${c.title || "현재 화면"}${c.selection ? " · 선택한 글 포함" : ""}`);
+    loadQuota(false);
+  }
+  /* 이 장에서 남은 질문 수. 장이 바뀌었을 때만 서버에 묻는다(화면을 옮기며 계속 묻지 않는다). */
+  const showLeft = q => { leftEl.textContent = `${q.chapterTitle || "이 화면"} · 남은 질문 ${q.left}번 (이 장 ${q.limit}번까지)`; };
+  async function loadQuota(force) {
+    const ch = (getContext() || {}).chapter || "";
+    if (!StudentAuth.get() || (!force && ch === quotaFor)) return;
+    quotaFor = ch;
+    try { showLeft(await FB.assistantQuota(ch)); } catch (e) { leftEl.textContent = ""; }
+  }
+  function setBusy(b) { busy = b; cp.setBusy(b); }
+  async function ask() {
+    if (busy) return;
+    const q = cp.input.value.trim(); if (!q && !cp.image) return;
+    if (!StudentAuth.get()) { addMsg("err", "먼저 아래 버튼으로 학교 Google 계정에 로그인해 주세요."); return; }
+    if (!StudentAuth.aiOk()) { addMsg("err", "개인정보 동의에서 ‘AI 도우미 이용(선택)’에 동의하지 않아 쓸 수 없어요. 쓰려면 아래 [AI 도우미 이용에 동의하기]를 눌러 주세요."); return; }
+    const ctx = getContext() || {}, im = cp.image;
+    addMsg("me", q || "(사진)", im && im.url); cp.input.value = ""; cp.grow(); cp.setImage(null);
+    const wait = addMsg("bot wait", "생각하는 중…"); setBusy(true);
+    try {
+      const r = await FB.askAssistant({ question: q, image: im ? { mime: im.mime, data: im.data } : null, context: ctx, history });
+      wait.remove(); addMsg(r.refused ? "bot refused" : "bot", r.reply);
+      if (!r.refused) { history.push({ role: "user", text: q || "(사진)" }, { role: "model", text: r.reply }); history = history.slice(-6); }      // 범위 밖 질문은 대화 기록에 남기지 않는다
+      quotaFor = ctx.chapter || ""; showLeft(r);
+    } catch (e) {
+      wait.remove();
+      const m = String(e.message || "");
+      if (/resource-exhausted/.test(e.code) && /번을 모두|쓸 수 없어요/.test(m)) quotaFor = null;        // 한도에 걸렸다: 다음에 화면을 볼 때 남은 횟수를 다시 읽는다
+      addMsg("err", /resource-exhausted|너무 빨라|번까지|unavailable/.test(e.code + m) ? m.replace(/^.*?: /, "") : /failed-precondition/.test(e.code) && /동의/.test(m) ? m.replace(/^.*?: /, "") : /failed-precondition/.test(e.code) ? "지금은 AI 도우미를 쓸 수 없어요. 선생님이 켜 주면 쓸 수 있어요."
+        : /permission|unauth/.test(e.code) ? "학교 Google 계정으로 로그인해야 해요." : "답을 받지 못했어요. 잠시 뒤에 다시 시도해 주세요.");
+    }
+    setBusy(false); cp.input.focus();
+  }
+
+  /* ---------- 화면 ---------- */
+  function build() {
+    fab = el("button", { type: "button", class: "ai-fab", "aria-label": "AI 도우미 열기", title: "AI 도우미", hidden: true, onclick: toggle }, ico("smart_toy", "fill"));
+    log = el("div", { class: "ai-log", role: "log", "aria-live": "polite" });
+    cp = composer({ placeholder: "궁금한 것을 물어보세요.\n(Enter: 보내기 · Shift+Enter: 줄바꿈)", onSend: ask, onError: m => addMsg("err", m) });
+    ctxChip = el("div", { class: "ai-ctx" }); leftEl = el("span", { class: "ai-left" });
+    const login = el("div", { class: "ai-login", hidden: true }, "학교 Google 계정으로 로그인하면 쓸 수 있어요. ",
+      el("button", { type: "button", class: "qbtn", onclick: async () => { const m = await StudentAuth.login(); if (m) addMsg("err", m); } }, ico("login"), "로그인"));
+    /* 개인정보 동의 때 ‘AI 도우미 이용(선택)’에 동의하지 않은 학생에게는 쓸 수 없는 이유를 안내한다(바꾸려면 교사가 동의를 초기화한다) */
+    const needAi = el("div", { class: "ai-login", hidden: true }, "개인정보 동의에서 ‘AI 도우미 이용(선택)’에 동의하지 않아 AI 도우미를 쓸 수 없어요. 쓰고 싶다면 직접 동의할 수 있어요. ",
+      el("button", { type: "button", class: "qbtn", onclick: () => StudentAuth.optInAi() }, ico("verified_user"), "AI 도우미 이용에 동의하기"));
+    const syncLogin = () => { login.hidden = !!StudentAuth.get(); needAi.hidden = !(StudentAuth.get() && !StudentAuth.aiOk()); };
+    StudentAuth.onChange(() => { syncLogin(); quotaFor = null; if (panel && !panel.hidden) loadQuota(true); }); syncLogin();
+    histList = el("div", { class: "ai-hist-list" });
+    hist = el("div", { class: "ai-hist", hidden: true }, el("div", { class: "ai-hist-bar" }, el("b", {}, "이전 대화"), el("button", { type: "button", class: "qbtn", onclick: () => toggleHist(false) }, "대화로 돌아가기")), histList);
+    panel = el("section", { class: "ai-panel", role: "dialog", "aria-label": "AI 도우미", hidden: true },
+      el("header", {}, el("b", {}, ico("smart_toy", "fill"), "AI 도우미"),
+        el("span", { class: "ai-hbtn" },
+          el("button", { type: "button", class: "ai-ico", id: "ai-hist-btn", "aria-label": "이전 대화 보기", "aria-expanded": "false", title: "이전 대화 보기", onclick: () => toggleHist() }, ico("list")),
+          el("button", { type: "button", class: "ai-ico", id: "ai-info-btn", "aria-label": "이용 안내 보기", "aria-expanded": "false", title: "이용 안내", onclick: () => { toggleHist(false); toggleNote(); } }, ico("info")),
+          el("button", { type: "button", class: "ai-ico", "aria-label": "새 대화 시작", title: "새 대화 시작 (화면만 비워요. 지난 질문과 답은 선생님이 볼 수 있도록 기록되어 남아요)", onclick: welcome }, ico("add_comment")),
+          el("button", { type: "button", class: "ai-ico", "aria-label": "닫기", title: "닫기", onclick: toggle }, ico("close"))),
+        el("p", { class: "ai-note", id: "ai-note", hidden: true }, "질문과 사진, 지금 보는 화면의 글이 AI(Google Gemini)로 전달돼요. 주고받은 질문과 AI의 답은 선생님이 볼 수 있도록 기록돼요(사진 파일은 저장하지 않아요. 개인정보 동의의 선택 항목에 동의한 경우에만 쓸 수 있어요). 이름·학번·연락처 같은 개인정보는 쓰지 마세요. AI의 답은 틀릴 수 있으니 교재와 함께 확인하세요.")),
+      hist, log, login, needAi, ctxChip, cp.preview, cp.row, cp.hint, leftEl);
+    cp.wire(panel);
+    document.body.append(panel); dock().append(fab);
+    document.addEventListener("dp-panel-open", e => { if (e.detail !== "ai" && !panel.hidden) toggle(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) toggle(); });
+    welcome();
+  }
+  function toggle() {
+    const open = panel.hidden; panel.hidden = !open; fab.setAttribute("aria-expanded", String(open));
+    if (open) { announceOpen("ai"); refreshCtx(); cp.input.focus({ preventScroll: true }); toEnd(); }
+    else { toggleNote(false); toggleHist(false); if (document.activeElement && panel.contains(document.activeElement)) fab.focus(); }
+  }
+  function show() { if (fab) { fab.hidden = !enabled; if (!enabled && !panel.hidden) toggle(); } }
+
+  /* 호스트가 화면 맥락을 만들 때 쓰는 도구 */
+  /* 노드의 글을 읽기 좋은 글로: 줄 번호·실행 결과·버튼·그림은 빼고, 화면 밖에 복제해 줄바꿈이 살아 있는 innerText 로 읽는다(visibility:hidden 이면 innerText 가 비므로 화면 밖으로만 치운다). */
+  function readable(node, max) {
+    const c = node.cloneNode(true);
+    c.querySelectorAll(".pr-gutter, .pr-out, .pr-bar, .pr-hl, .copy, button, svg, script, style, textarea, input, select, .ms").forEach(n => n.remove());
+    const box = el("div", { style: "position:absolute;left:-99999px;top:0;width:700px;pointer-events:none" }); box.append(c); document.body.append(box);
+    const t = (box.innerText || "").replace(/\n{3,}/g, "\n\n").trim(); box.remove(); return t.slice(0, max);
+  }
+  /* 학생이 드래그해 고른 글(대화창 안에서 고른 것은 뺀다) */
+  function selectedText() {
+    const s = window.getSelection(); if (!s || s.isCollapsed) return "";
+    const n = s.anchorNode && (s.anchorNode.nodeType === 1 ? s.anchorNode : s.anchorNode.parentElement);
+    if (n && n.closest && n.closest(".ai-panel")) return "";
+    return String(s).trim().slice(0, 1500);
+  }
+  /* 화면 가운데에 가장 가까운(가운데를 지나면 0) 요소 */
+  function nearestMid(nodes) {
+    const mid = innerHeight / 2; let best = null, bd = Infinity;
+    nodes.forEach(x => { const r = x.getBoundingClientRect(); const d = r.top <= mid && r.bottom >= mid ? 0 : Math.min(Math.abs(r.top - mid), Math.abs(r.bottom - mid)); if (d < bd) { bd = d; best = x; } });
+    return best;
+  }
+
+  /* o = {getContext}. 교사가 켠 동안만 아이콘을 보인다. */
+  function init(o) {
+    if (started || typeof FB === "undefined") return; started = true;
+    getContext = o.getContext; build();
+    if (typeof AskTeacher !== "undefined") AskTeacher.init(o);          // 선생님께 묻기(같은 화면 맥락을 쓴다)
+    setInterval(() => { if (!panel.hidden) refreshCtx(); }, 1500);                // 화면을 옮기거나 글을 고르면 안내가 따라간다
+    FB.watchAssistant(s => { enabled = !!(s && s.on); show(); }).catch(() => {});
+  }
+  return { init, readable, selectedText, nearestMid, composer, dock, announceOpen };
+})();
+</script>
+<script>"use strict";
+/* 학생 '선생님께 질문'(학습지·호스팅 교재 공용). AI 도우미 아이콘 바로 위에 아이콘이 있고, 누르면 AI 도우미와 같은 모양의 대화창이 열린다.
+   입력 방식은 AI 도우미와 같다(글·사진 첨부·붙여넣기·끌어다 놓기, Enter 로 보내기) — Assistant.composer 를 그대로 쓴다.
+   AI 도우미와 달리 답은 AI 가 아니라 선생님이 쓴다. 질문 개수에는 제한이 없고, 선생님이 답하면 이 창에 실시간으로 나타나며 아이콘에 새 답변 수 배지가 뜬다.
+   서버에는 질문·사진·지금 보던 화면의 제목·고른 글이 선생님이 볼 수 있도록 저장된다. 선생님이 AI 추천 답변을 쓰면(AI 선택 동의를 한 학생만) 질문이 AI(Google Gemini)로 전달될 수 있다.
+   필요한 전역: el, ico, FB(fb.js), StudentAuth(student-auth.js), Assistant(assistant.js, init 에서 이 모듈을 함께 시작한다). 호스트의 getContext() => {kind, chapter, title, selection} 를 AI 도우미와 같이 쓴다. */
+const AskTeacher = (() => {
+  const MAX_BYTES = 500_000, SIDES = [1280, 1024, 800];       // 사진은 문서에 저장되므로(문서 1MiB 한도) AI 도우미보다 작게 줄인다
+  let getContext = () => ({}), fab = null, badge = null, panel = null, log = null, cp = null, ctxChip = null, loginBox = null;
+  let started = false, busy = false, uid = null, thread = null, msgs = [], unThread = null, unMsgs = null, marking = false, msgErr = "", pending = null;
+
+  const fmt = t => { const d = t && t.toMillis ? new Date(t.toMillis()) : null; if (!d) return ""; const p = n => String(n).padStart(2, "0"); return `${d.getMonth() + 1}/${d.getDate()} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+  const unread = () => (thread && Number(thread.studentUnread)) || 0;
+
+  /* ---------- 대화 그리기 ---------- */
+  function bubble(m) {
+    if (m.from === "teacher") return el("div", { class: "ai-msg teacher" }, el("div", { class: "ask-who" }, ico("school", "fill"), "선생님", el("span", {}, fmt(m.at))), el("div", { class: "ai-txt" }, m.text));
+    const b = el("div", { class: "ai-msg me" });
+    if (m.image && m.image.data) b.append(el("img", { src: `data:${m.image.mime};base64,${m.image.data}`, alt: "보낸 사진" }));
+    else if (m.hasImage) b.append(el("div", { class: "ask-noimg" }, "(사진)"));
+    if (m.text) b.append(el("div", { class: "ai-txt" }, m.text));
+    b.append(el("div", { class: "ask-time" }, fmt(m.at)));
+    return b;
+  }
+  function paint() {
+    const kids = [el("div", { class: "ai-msg bot" }, el("div", { class: "ai-txt" }, "선생님께 궁금한 것을 보내세요. 글로 묻거나 사진(오류 화면, 필기)을 보낼 수 있어요.\n선생님이 확인하면 이 창에 답이 나타나고, 아이콘에 새 답변 표시가 떠요. 바로 답하지 못할 수 있으니 기다리는 동안 AI 도우미에게 먼저 물어봐도 좋아요.\n질문 개수에는 제한이 없어요."))];
+    if (msgErr) kids.push(el("div", { class: "ai-msg err" }, msgErr));
+    msgs.forEach(m => kids.push(bubble(m)));
+    if (pending) kids.push(pending);
+    log.replaceChildren(...kids); log.scrollTop = log.scrollHeight;
+  }
+  function paintBadge() {
+    const n = unread();
+    badge.hidden = !n; badge.textContent = n > 9 ? "9+" : String(n);
+    fab.setAttribute("aria-label", n ? `선생님께 질문 열기 (새 답변 ${n}건)` : "선생님께 질문 열기");
+    fab.title = n ? `선생님께 질문 — 새 답변 ${n}건` : "선생님께 질문";
+  }
+  function refreshCtx() {
+    const c = getContext() || {};
+    ctxChip.replaceChildren(ico("visibility"), `선생님이 보게 되는 화면: ${c.title || "현재 화면"}${c.selection ? " · 선택한 글 포함" : ""}`);
+  }
+
+  /* ---------- 서버와 연결: 로그인(·동의)한 학생의 대화를 실시간으로 읽는다 ---------- */
+  function stop() { [unThread, unMsgs].forEach(f => { try { f && f(); } catch (e) {} }); unThread = unMsgs = null; }
+  function syncUser() {
+    const u = StudentAuth.get(), next = u ? u.uid : null;
+    loginBox.hidden = !!u;
+    if (next === uid) return;
+    stop(); uid = next; thread = null; msgs = []; msgErr = ""; pending = null; marking = false;
+    paintBadge(); paint();
+    if (!uid) return;
+    const me = uid;
+    FB.watchMyThread(me, t => { if (uid !== me) return; thread = t || null; paintBadge(); markReadIfOpen(); }).then(f => { if (uid === me && !unThread) unThread = f; else f(); }).catch(() => {});
+    if (!panel.hidden) watchMsgs();
+  }
+  function watchMsgs() {
+    if (unMsgs || !uid) return; const me = uid;
+    FB.watchAskMsgs(me, (rows, err) => { if (uid !== me) return; msgs = rows || []; msgErr = err ? "질문 기록을 불러오지 못했어요. 잠시 뒤 다시 열어 보세요." : ""; paint(); markReadIfOpen(); })
+      .then(f => { if (uid === me && !unMsgs) unMsgs = f; else f(); }).catch(() => {});
+  }
+  /* 창을 열어 둔 동안 새 답변이 오면 곧바로 읽음 처리한다(배지가 계속 남지 않게) */
+  function markReadIfOpen() {
+    if (panel.hidden || marking || !unread()) return;
+    marking = true; FB.markAskRead().catch(() => {}).then(() => { marking = false; });
+  }
+
+  /* ---------- 보내기 ---------- */
+  function addErr(text) { msgErr = text; paint(); }
+  async function send() {
+    if (busy) return;
+    const text = cp.input.value.trim(), im = cp.image; if (!text && !im) return;
+    if (!StudentAuth.get()) { addErr("먼저 아래 버튼으로 학교 Google 계정에 로그인해 주세요."); return; }
+    const c = getContext() || {};
+    msgErr = ""; busy = true; cp.setBusy(true);
+    pending = el("div", { class: "ai-msg me wait" }, im ? el("img", { src: im.url, alt: "보내는 사진" }) : null, el("div", { class: "ai-txt" }, (text || "(사진)") + "\n보내는 중…")); paint();
+    try {
+      await FB.askTeacher({ text, image: im ? { mime: im.mime, data: im.data } : null, context: { kind: c.kind, chapter: c.chapter, title: c.title, selection: c.selection } });
+      cp.input.value = ""; cp.grow(); cp.setImage(null); pending = null;           // 성공했을 때만 입력란을 비운다(실패하면 쓴 글을 지키려고 그대로 둔다)
+      paint();
+    } catch (e) {
+      pending = null;
+      const m = String(e.message || ""), code = String(e.code || "");
+      msgErr = /resource-exhausted/.test(code) ? "질문이 너무 빨라요. 잠시 뒤에 다시 보내 주세요."
+        : /failed-precondition/.test(code) && /동의/.test(m) ? m.replace(/^.*?: /, "")
+        : /invalid-argument/.test(code) ? m.replace(/^.*?: /, "")
+        : /permission|unauth/.test(code) ? "학교 Google 계정으로 로그인해야 해요." : "보내지 못했어요. 쓴 글은 그대로 두었으니 잠시 뒤에 다시 보내 주세요.";
+      paint();
+    }
+    busy = false; cp.setBusy(false); cp.input.focus();
+  }
+
+  /* ---------- 화면 ---------- */
+  function build() {
+    fab = el("button", { type: "button", class: "ai-fab ask-fab", "aria-label": "선생님께 질문 열기", title: "선생님께 질문", onclick: toggle }, ico("contact_support", "fill"));
+    badge = el("span", { class: "fab-badge", hidden: true, "aria-hidden": "true" }); fab.append(badge);
+    log = el("div", { class: "ai-log", role: "log", "aria-live": "polite" });
+    cp = Assistant.composer({ placeholder: "선생님께 궁금한 것을 적어 주세요.\n(Enter: 보내기 · Shift+Enter: 줄바꿈)", onSend: send, onError: addErr, maxBytes: MAX_BYTES, sides: SIDES });
+    ctxChip = el("div", { class: "ai-ctx" });
+    loginBox = el("div", { class: "ai-login", hidden: true }, "학교 Google 계정으로 로그인하면 질문할 수 있어요. ",
+      el("button", { type: "button", class: "qbtn", onclick: async () => { const m = await StudentAuth.login(); if (m) addErr(m); } }, ico("login"), "로그인"));
+    panel = el("section", { class: "ai-panel ask-panel", role: "dialog", "aria-label": "선생님께 질문", hidden: true },
+      el("header", {}, el("b", {}, ico("contact_support", "fill"), "선생님께 질문"),
+        el("span", { class: "ai-hbtn" }, el("button", { type: "button", class: "ai-ico", "aria-label": "닫기", title: "닫기", onclick: toggle }, ico("close")))),
+      el("p", { class: "ai-note" }, "질문과 사진, 지금 보는 화면의 제목·고른 글은 선생님이 볼 수 있게 저장돼요(이름·이메일과 함께). ‘AI 도우미 이용(선택)’에 동의했다면, 선생님이 답을 쓸 때 AI(Google Gemini)의 추천 답변을 참고하면서 질문 내용이 AI로 전달될 수 있어요. 전화번호 같은 개인정보는 쓰지 마세요."),
+      log, loginBox, ctxChip, cp.preview, cp.row, cp.hint);
+    cp.wire(panel);
+    document.body.append(panel); Assistant.dock().prepend(fab);                  // AI 도우미 아이콘 바로 위
+    document.addEventListener("dp-panel-open", e => { if (e.detail !== "ask" && !panel.hidden) toggle(); });
+    document.addEventListener("keydown", e => { if (e.key === "Escape" && !panel.hidden) toggle(); });
+    paint(); paintBadge();
+  }
+  function toggle() {
+    const open = panel.hidden; panel.hidden = !open; fab.setAttribute("aria-expanded", String(open));
+    if (open) { Assistant.announceOpen("ask"); refreshCtx(); watchMsgs(); markReadIfOpen(); cp.input.focus(); log.scrollTop = log.scrollHeight; }
+    else if (document.activeElement && panel.contains(document.activeElement)) fab.focus();
+  }
+
+  /* o = {getContext}. 로그인한 학생에게는 항상 보인다(AI 도우미와 달리 교사가 켜고 끄지 않는다). */
+  function init(o) {
+    if (started || typeof FB === "undefined" || typeof Assistant === "undefined") return; started = true;
+    getContext = o.getContext; build();
+    setInterval(() => { if (!panel.hidden) refreshCtx(); }, 1500);                // 화면을 옮기거나 글을 고르면 안내가 따라간다
+    StudentAuth.onChange(syncUser); syncUser();
+  }
+  return { init };
+})();
+</script>
+<script>"use strict";
+/* 호스팅된 교재 페이지(각 장)용: 읽기 진도 자동 전달. 학습지의 monitor.js 와 같은 규칙이다.
+   교사가 [진도 수집]을 켜 두었고 학생이 학교 Google 계정(@ts.hs.kr)으로 로그인했을 때만 보내며, 켜져 있는 동안은 화면 위쪽에 항상 고지한다.
+   전달하는 것: 로그인한 계정의 이름·이메일(학번·성명은 따로 받지 않고 계정에 등록된 이름을 쓴다. 학생이 개인정보 수집·이용에 동의한 경우에만 — StudentAuth.get() 이 동의 전에는 null), 이 장에서 읽은 절 수·마지막 절, 이 장과 절별 체류 시간(초),
+   활동 시간(화면이 보이고 최근 60초 안에 입력·스크롤·클릭이 있던 시간), 마지막 활동 시각,
+   이 화면을 보고 있는지(FocusTrack: 탭 가림·창 포커스)와 벗어난 횟수·시간.
+   이 목록과 고지 줄(updateBar)의 문구는 항상 같게 유지한다. 전달하지 않는 것: 키 입력, 화면, 탭 전환.
+   체류 시간은 화면이 보이고 최근 60초 안에 조작이 있던 시간만 센다(절별: 그 절이 화면 가운데 띠에 있던 시간). 값은 줄어들지 않는다:
+   서버의 내 기록과 비교해 큰 쪽만 쓰므로 기기를 바꾸거나 이 브라우저 기록이 지워져도 줄지 않는다.
+   읽은 절·체류 시간·활동 시간은 이 브라우저의 localStorage 에 계정(uid)별로도 둔다. 서버 규칙이 도메인과 uid 를 다시 확인한다.
+   필요한 전역: core.js(el, ico, $, $$, lsGet, lsSet, stamp), fb.js(FB), student-auth.js(StudentAuth), 빌드가 넣는 TB_DATA = {chapters}. */
+(() => {
+  if (typeof FB === "undefined" || typeof TB_DATA === "undefined") return;
+  const FILE = (/\/(\d\d-[\w-]+)\.html/.exec(location.pathname) || [])[1] || "";
+  const LONG = /-full$/.test(FILE), PLAIN = /-plain$/.test(FILE);   // 긴 버전·쉬운 말 판 페이지: 같은 장의 읽기로 센다(절 id가 요약 판과 같다)
+  const SLUG = FILE.replace(/-(full|plain)$/, "");
+  const VER = LONG ? " (긴 버전)" : PLAIN ? " (쉬운 말 판)" : "";
+  const CH = (TB_DATA.chapters || []).find(c => c.slug === SLUG);
+  if (!CH) return;                                  // 장 페이지가 아니면(용어집 등) 아무것도 하지 않는다
+  const IDLE_MS = 60000, BEAT_MS = 60000, MIN_GAP_MS = 10000, READ_SECS = 2;
+  let monOn = false, monKnown = false, monAt = 0, ready = false, sending = false, again = false, barState = "", lastSentAt = 0, lastSig = "";
+  let lastInput = 0, lastActiveAt = 0, lastTick = Date.now(), tickCount = 0, activeMs = 0, seeding = false;
+  const loggedIn = () => !!StudentAuth.get();
+  const K_READ = () => StudentAuth.key("dp-textbook-read"), K_DWELL = () => StudentAuth.key("dp-textbook-dwell"), K_AMS = () => StudentAuth.key("dp-inquiry-student-activeMs");
+  const jget = k => { try { return JSON.parse(lsGet(k) || "{}"); } catch (e) { return {}; } };
+
+  /* ---------- 읽은 절·체류 시간(계정별) ---------- */
+  const sections = $$("main.content section[id]");
+  const secIds = (CH.sections || []).map(s => s.id);                        // 진도의 기준은 요약 판의 절 목록이다. 긴 버전 페이지에서도 같은 절만 센다
+  const ids = new Set(secIds.length ? secIds : sections.map(s => s.id)), total = ids.size;
+  let secBy = {}, chMs = 0, lastSec = "";            // secBy: 절 id → 그 절이 화면 가운데에 있던 초, chMs: 이 장에서 보낸 시간(ms)
+  const visible = new Set();
+  const nRead = () => Object.keys(secBy).filter(id => ids.has(id) && secBy[id] >= READ_SECS).length;
+  const saveDwell = () => { const all = jget(K_DWELL()); all[SLUG] = { c: Math.round(chMs / 1000), s: secBy, l: lastSec }; lsSet(K_DWELL(), JSON.stringify(all)); };
+  function loadMine() {                              // 로그인(또는 계정 전환) 때 이 계정의 기록을 불러온다
+    const d = jget(K_DWELL())[SLUG] || {}, old = jget(K_READ())[SLUG] || [];      // old: 예전 버전이 저장한 '읽은 절 목록'(이어받는다)
+    secBy = Object.assign({}, d.s || {}); chMs = (Number(d.c) || 0) * 1000; lastSec = d.l || old.slice(-1)[0] || "";
+    old.forEach(id => { secBy[id] = Math.max(secBy[id] || 0, READ_SECS); });
+    activeMs = Number(lsGet(K_AMS())) || 0;
+  }
+  /* 서버의 내 기록과 합친다: 절별·장별로 큰 쪽만 쓴다(줄어들지 않는다). 읽을 수 없으면 이 브라우저의 값만 쓴다. */
+  async function seed() {
+    seeding = true;
+    try {
+      const d = await FB.readMyProgress(), c = d && d.chapters && d.chapters[SLUG];
+      if (c) {
+        Object.entries(c.s || {}).forEach(([id, v]) => { if (ids.has(id) && Number(v) > (secBy[id] || 0)) secBy[id] = Number(v); });
+        if (Number(c.sec) * 1000 > chMs) chMs = Number(c.sec) * 1000;
+        if (!lastSec && c.last) lastSec = c.last;
+      }
+    } catch (e) {}
+    seeding = false; saveDwell();
+  }
+  if (total && typeof IntersectionObserver !== "undefined") {
+    // 화면 가운데 40% 띠에 걸쳐 있는 절을 '읽는 중'으로 본다(긴 절도 한 번에 읽은 것으로 세지 않도록)
+    const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) visible.add(e.target.id); else visible.delete(e.target.id); }), { rootMargin: "-30% 0px -30% 0px" });
+    sections.forEach(s => io.observe(s));
+  }
+
+  /* ---------- 고지 줄 ---------- */
+  function ensureBar() {
+    let b = $("#monbar"); if (b) return b;
+    b = el("div", { class: "monbar", id: "monbar", hidden: true });
+    const top = $(".topbar"); if (top) top.after(b); else document.body.prepend(b);
+    return b;
+  }
+  function updateBar() {
+    const b = ensureBar(), show = monKnown; b.hidden = !show; if (!show) return;               // 스위치 상태를 아직 모르면(불러오는 중·오프라인) 아무 말도 하지 않는다
+    if (!monOn) {                                                                       // 수집이 중지된 상태도 학생에게 분명히 알린다(나중에 서로 다른 말이 나오지 않도록)
+      b.className = "monbar off";
+      b.replaceChildren(ico("pause_circle", "fill"), el("b", {}, "진도 수집이 중지된 상태예요. "),
+        "지금은 읽은 곳·활동 시간·이 화면을 보고 있는지 같은 학습 활동 정보가 선생님께 전달되거나 서버에 기록되지 않아요" + (monAt ? ` (선생님이 ${stamp(new Date(monAt))}에 중지했어요)` : "") + ". AI 도우미를 쓸 때의 질문·답 기록은 이와 별개예요.");
+      return;
+    }
+    b.className = "monbar" + (barState === "err" ? " err" : "");
+    const st = barState === "err" ? "지금은 전달하지 못했어요(인터넷 연결을 확인해 주세요. 공부에는 영향이 없어요)."
+      : loggedIn() && lastSentAt ? "전달됨 " + stamp(new Date(lastSentAt)) : "";
+    const stIco = barState === "err" ? ico("warning") : loggedIn() && lastSentAt ? ico("check_circle", "fill") : null;
+    const kids = [ico("cell_tower"), el("b", {}, "진행 상황이 선생님께 자동으로 전달돼요. "),
+      "어느 장의 어느 절까지 읽었는지·마지막 활동 시각·활동 시간(입력이나 스크롤이 있던 시간)·이 화면을 보고 있는지(다른 탭이나 창으로 옮겼는지)와 벗어난 횟수·시간이 로그인한 계정의 이름·이메일과 함께 전달돼요(개인정보 수집·이용에 동의한 경우에만). 키 입력 내용이나 화면 내용은 보내지 않아요. "];
+    if (!loggedIn()) {
+      const msg = el("span", { class: "monmsg" });
+      kids.push(msg, "먼저 학교 Google 계정으로 로그인해 주세요. ", el("button", { class: "qbtn", type: "button", onclick: async () => { msg.textContent = (await StudentAuth.login()) || ""; } }, ico("login"), "로그인"));
+    } else {
+      kids.push(el("span", { class: "monacct" }, StudentAuth.get().email, " "), el("button", { class: "qbtn small", type: "button", onclick: () => StudentAuth.logout() }, "로그아웃"), " ");
+    }
+    kids.push(el("span", { class: "monst" }, stIco, st));
+    b.replaceChildren(...kids);
+  }
+
+  /* ---------- 전송 ---------- */
+  /* 서버로 보내는 이 장의 기록. sec(장 체류 초)와 s(절별 초)는 계속 늘어나는 값이라 변경 판정(sig)에는 넣지 않는다 — 하트비트·상태 변화 때 함께 간다. */
+  const snapshot = () => ({ [SLUG]: { n: nRead(), total, last: lastSec, sec: Math.round(chMs / 1000), s: Object.fromEntries(Object.entries(secBy).filter(([id, v]) => ids.has(id) && v > 0)) } });
+  const keyOf = c => JSON.stringify({ n: c[SLUG].n, total: c[SLUG].total, last: c[SLUG].last });
+  async function send(force) {
+    if (!monOn || !loggedIn() || seeding) return;
+    if (sending) { if (force) again = true; return; }                  // 앞 전송이 끝나면 최신 상태로 한 번 더 보낸다(버리면 서버가 옛 상태에 머문다)
+    const chapters = snapshot(), sig = keyOf(chapters) + "|" + FocusTrack.snapshot().view, now = Date.now();      // 화면 상태가 바뀐 것도 '바뀐 것'이다
+    if (!force && now - lastSentAt < MIN_GAP_MS) return;
+    if (!force && sig === lastSig && now - lastSentAt < BEAT_MS) return;   // 바뀐 게 없어도 1분마다 하트비트(조작이 없어도 보낸다 — 교사 화면이 '이 화면을 아직 열어 둔 상태'를 믿으려면 신호가 계속 와야 한다. 탭을 닫으면 끊긴다)
+    sending = true;
+    try {
+      await FB.reportProgress({ chapters, activeMs, lastActiveAt: lastActiveAt || now, where: "교재 " + CH.title + VER, focus: FocusTrack.snapshot() });
+      lastSig = sig; lastSentAt = Date.now(); barState = "ok"; ready = true;
+    } catch (e) { barState = "err"; }
+    sending = false; updateBar();
+    if (again) { again = false; send(true); }
+  }
+
+  /* ---------- 1초마다: 활동 시간과 읽은 절 ---------- */
+  function tick() {
+    const now = Date.now(), dt = now - lastTick; lastTick = now; tickCount++;
+    if (!loggedIn() || seeding) return;
+    const active = document.visibilityState === "visible" && now - lastInput < IDLE_MS;
+    if (active && dt < 5000) { activeMs += dt; chMs += dt; }
+    let changed = false;
+    if (active) visible.forEach(id => { if (!ids.has(id)) return; secBy[id] = (secBy[id] || 0) + 1; if (secBy[id] === READ_SECS) { lastSec = id; changed = true; } });
+    if (tickCount % 10 === 0 || changed) { lsSet(K_AMS(), String(Math.round(activeMs))); saveDwell(); }
+    if (changed || tickCount % 15 === 0) send(false);
+  }
+
+  ["pointerdown", "keydown", "input", "scroll", "wheel", "touchstart"].forEach(t =>
+    addEventListener(t, () => { lastInput = lastActiveAt = Date.now(); }, { passive: true, capture: true }));
+  setInterval(tick, 1000);
+  addEventListener("pagehide", () => { saveDwell(); send(true); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") send(true); });
+  FB.watchMonitor(s => { const was = monOn; monKnown = s !== undefined; monAt = s && s.updatedAt && s.updatedAt.toMillis ? s.updatedAt.toMillis() : 0; monOn = !!(s && s.on); if (!monOn) { ready = false; lastSentAt = 0; } if (monOn && !was) send(true); updateBar(); }).catch(() => {});
+  /* AI 도우미가 참고하는 화면: 지금 화면 가운데에 있는 절의 글과, 학생이 드래그해 고른 글 */
+  /* 오른쪽 코드 창에 지금 보이는 코드(학생이 고친 내용 포함)도 AI가 볼 수 있게 한다 */
+  const codeText = () => { const c = window.TBPages && TBPages.currentCode && TBPages.currentCode(); return c && c.code ? `\n[오른쪽 코드 창 · ${c.title}]\n` + c.code.slice(0, 3000) : ""; };
+  if (typeof Assistant !== "undefined") Assistant.init({ getContext: () => {
+    const cur = (window.TBPages && TBPages.on() && TBPages.currentSection()) || Assistant.nearestMid(sections), h = cur && cur.querySelector("h2");
+    return { kind: "textbook", chapter: SLUG, title: `${CH.title}${VER}${h ? " · " + h.textContent.trim() : ""}`, text: (cur ? Assistant.readable(cur, 6000) : "") + codeText(), selection: Assistant.selectedText() };
+  } });
+  FocusTrack.onChange(() => send(true));      // 화면을 벗어나거나 돌아올 때 바로 알린다
+  StudentAuth.onChange(() => { ready = false; lastSig = ""; loadMine(); seed().then(() => { updateBar(); send(true); }); updateBar(); });
+  StudentAuth.init();
+})();
+</script>
+<script>"use strict";
+/* 교재 사본(Firebase 호스팅) 전용: 교재 코드 편집기에서 학생이 단 주석·고친 코드를 서버(codeNotes)에도 저장한다.
+   편집·자동 저장·복원은 textbook-code.js 가 하고(이 브라우저의 localStorage), 이 파일은 저장·불러오기·삭제 방법만 DPCode.attach 로 건네준다.
+   StudentAuth.get() 은 학교 계정 로그인 + 현재 문구 동의가 모두 끝났을 때만 계정을 돌려주므로 그 전에는 서버로 아무것도 보내지 않는다.
+   로그인·동의가 끝나면 DPCode.pull 이 서버 저장본과 이 브라우저의 것을 맞춘다(나중에 고친 쪽이 이김). 필요한 전역: DPCode(textbook-code.js), FB(fb.js), StudentAuth(student-auth.js). */
+(function () {
+  if (typeof DPCode === "undefined" || typeof FB === "undefined" || typeof StudentAuth === "undefined") return;
+  DPCode.attach({
+    active: () => !!StudentAuth.get(),
+    load: () => FB.loadMyCode(),
+    save: (bid, rec) => FB.saveCodeBlock(bid, rec),
+    remove: bid => FB.deleteCodeBlock(bid),
+  });
+  StudentAuth.onChange(() => DPCode.pull());
+})();
+</script>
+<script>"use strict";
+/* 교재 사본(Firebase 호스팅) 전용: 돌발 퀴즈 팝업과 피드백 팝업.
+   - 교사가 [제시]하면(config/quiz) 그 패턴의 장(요약 판·긴 버전 모두)을 보고 있는 학생 화면에 팝업이 뜬다. 다른 장을 보던 학생은 그 장으로 가면 남은 시간만큼 뜬다.
+   - 학생은 제한 시간 안에 서술형으로 답한다. 시간 안에는 고쳐서 다시 제출할 수 있고, 시간이 끝나면 쓴 글이 자동 제출된다. 남은 시간은 서버 시각(quizNow)에 맞춘다.
+   - 교사가 채점 결과를 보내면(quizResults) 어느 장에서든 피드백 팝업이 한 번 뜬다. 필요한 전역: el, ico, FB(fb.js), StudentAuth(student-auth.js), 빌드가 넣는 TB_DATA = {chapters}. */
+const QuizUI = (() => {
+  const SLUG = (location.pathname.split("/").pop() || "").replace(/\.html$/, "").replace(/-(full|plain)$/, "");
+  const DRAFT = sid => "dp-quiz-draft:" + sid, SEEN = "dp-quiz-seen";
+  let cfg = null, offset = 0, offsetFor = "", uid = null, unCfg = null, unRes = null, results = [], loaded = false, quiz = null, fb = null, tick = null;
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} } };
+  const now = () => Date.now() + offset;
+  const seenIds = () => { try { return new Set(JSON.parse(store.get(SEEN) || "[]")); } catch (e) { return new Set(); } };
+  const markSeen = id => { const s = seenIds(); s.add(id); store.set(SEEN, JSON.stringify([...s].slice(-50))); };
+  const mmss = ms => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const msg = e => { const c = String(e.code || ""), m = String(e.message || ""); return /failed-precondition/.test(c) ? m.replace(/^.*?: /, "") || "제출 시간이 끝났어요." : /invalid-argument/.test(c) ? m.replace(/^.*?: /, "") : "제출하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요."; };
+
+  /* ---------- 퀴즈 팝업 ---------- */
+  function closeQuiz() { if (quiz) { quiz.ov.remove(); document.body.classList.remove("qz-lock"); if (quiz.pill) quiz.pill.remove(); quiz = null; } }
+  function openQuiz(c) {
+    if (quiz && quiz.sid === c.sid) return;
+    closeQuiz();
+    const sid = c.sid, saved = (() => { try { return JSON.parse(store.get(DRAFT(sid)) || "{}"); } catch (e) { return {}; } })();
+    const tas = {}, status = el("div", { class: "qz-status", role: "status" }), timeEl = el("span", { class: "qz-time" }), bar = el("div", { class: "qz-bar" }, el("i"));
+    const state = { submitted: !!saved.__done, dirty: false, final: false, busy: false };
+    const body = el("div", { class: "qz-body" }, c.questions.map((q, i) => {
+      const ta = el("textarea", { class: "qz-ta", rows: 4, maxlength: 1500, spellcheck: "false", placeholder: "여기에 답을 써요. 아는 만큼 자기 말로 써도 좋아요.", "aria-label": `${i + 1}번 답` }); ta.value = saved[q.id] || "";
+      ta.addEventListener("input", () => { state.dirty = true; persist(); fit(ta); });
+      tas[q.id] = ta;
+      return el("section", { class: "qz-q" }, el("div", { class: "qz-qt" }, el("b", {}, `${i + 1}.`), " ", q.q), ta);
+    }));
+    const fit = ta => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 320) + "px"; };
+    const answers = () => Object.fromEntries(c.questions.map(q => [q.id, tas[q.id].value.trim()]));
+    const hasAny = () => Object.values(answers()).some(Boolean);
+    const persist = () => store.set(DRAFT(sid), JSON.stringify(Object.assign({}, answers(), state.submitted ? { __done: 1 } : {})));
+    const bSubmit = el("button", { type: "button", class: "qbtn primary" }, ico("send"), "제출하기"), bFold = el("button", { type: "button", class: "qbtn", hidden: true }, "접기"), bClose = el("button", { type: "button", class: "qbtn primary", hidden: true }, "닫기");
+    async function submit(final) {
+      if (state.busy) return;
+      if (!hasAny()) { if (!final) status.textContent = "답을 하나 이상 써 주세요."; return; }
+      state.busy = true; bSubmit.disabled = true; status.textContent = "제출하는 중…";
+      try { await FB.submitQuiz(sid, answers()); state.submitted = true; state.dirty = false; persist();
+        status.textContent = final ? "" : "제출했어요! 시간이 남았으니 고쳐서 [다시 제출]해도 돼요."; bSubmit.lastChild.textContent = "다시 제출"; bFold.hidden = false; }
+      catch (e) { status.textContent = msg(e); }
+      state.busy = false; bSubmit.disabled = state.final;
+    }
+    bSubmit.addEventListener("click", () => submit(false));
+    bFold.addEventListener("click", () => { quiz.ov.hidden = true; document.body.classList.remove("qz-lock"); quiz.pill.hidden = false; });
+    bClose.addEventListener("click", closeQuiz);
+    const box = el("div", { class: "qz-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "qz-title" },
+      el("div", { class: "qz-head" }, el("h3", { id: "qz-title" }, ico("quiz", "fill"), `돌발 퀴즈 · ${c.title}`), el("span", { class: "qz-grow" }), el("span", { class: "qz-timewrap" }, ico("timer"), timeEl)), bar,
+      el("p", { class: "qz-note" }, "배운 내용을 자기 말로 써 보세요. 모르는 것은 아는 데까지만 써도 괜찮아요. 시간이 끝나면 쓴 글이 자동으로 제출돼요. 쓴 글은 선생님이 보고, AI 채점에 쓰일 수 있어요."),
+      body, status, el("div", { class: "qz-btns" }, bSubmit, bFold, el("span", { class: "qz-grow" }), bClose));
+    const ov = el("div", { class: "qz-overlay" }, box), pill = el("button", { type: "button", class: "qz-pill", hidden: true, onclick: () => { ov.hidden = false; pill.hidden = true; document.body.classList.add("qz-lock"); } }, ico("quiz", "fill"), "돌발 퀴즈 열기 ", el("b", {}));
+    document.body.append(ov, pill); document.body.classList.add("qz-lock");
+    quiz = { sid, ov, pill, tas, state, tickUI() {
+      const left = c.endsAt - now(), total = c.seconds * 1000;
+      timeEl.textContent = mmss(left); bar.firstChild.style.width = Math.max(0, Math.min(100, 100 * left / total)) + "%"; box.classList.toggle("qz-warn", left <= 60000);
+      pill.lastChild.textContent = mmss(left);
+      if (left <= 0 && !state.final) finish();
+    } };
+    Object.values(tas).forEach(fit); (Object.values(tas)[0] || {}).focus && Object.values(tas)[0].focus();
+    if (state.submitted) { bSubmit.lastChild.textContent = "다시 제출"; bFold.hidden = false; }
+    /* 시간이 끝났다: 아직 안 낸 글이 있으면 자동 제출하고 잠근다 */
+    async function finish() {
+      state.final = true; Object.values(tas).forEach(t => { t.readOnly = true; }); bSubmit.hidden = true; bFold.hidden = true; ov.hidden = false; pill.hidden = true; document.body.classList.add("qz-lock");
+      if (state.dirty || !state.submitted) await submit(true);
+      status.textContent = state.submitted ? "시간이 끝났어요. 제출 완료! 선생님이 채점해서 피드백을 보내면 알려 드릴게요." : "시간이 끝났어요. 쓴 답이 없어 제출하지 않았어요.";
+      bClose.hidden = false; box.classList.remove("qz-warn");
+    }
+    quiz.finish = finish;
+  }
+
+  /* ---------- 피드백: 도착 팝업 + 각 패턴 장 맨 아래 [돌발퀴즈 피드백] 구역 ----------
+     처음 도착했을 때는 팝업이 한 번 뜨고, 그 뒤에는 각 패턴 장의 왼쪽 목차 [돌발퀴즈 피드백](팝업이 아니라 이 장 맨 아래의 한 구역으로 이동)에서 언제든 다시 본다.
+     보이는 내용은 교사 화면과 같다: 문제·내 답·채점 기준별 충족·점수·피드백·총평. 내 답과 채점 기준 충족은 함수 quizResultDetail 이 채워 준다(예전 형식으로 보낸 결과도 자세히 보이도록). */
+  function closeFb() { if (fb) { fb.remove(); fb = null; } }
+  const pips = (n, max) => el("span", { class: "qz-pips", title: `${n}/${max}점`, "aria-label": `${n}점 / ${max}점` }, Array.from({ length: max }, (_, i) => el("i", { class: i < n ? "on" : "" })));
+  const ms = r => r.releasedAt && r.releasedAt.toMillis ? r.releasedAt.toMillis() : 0;
+  const when = r => ms(r) ? stamp(new Date(ms(r))) : "";
+  /* 자세한 내용(내 답·채점 기준)을 받아 온다. 저장된 결과에 이미 있으면(새 형식) 부르지 않는다. */
+  const detail = {};
+  const need = r => r.items.some(x => x.answer === undefined && x.criteria === undefined);
+  const ready = r => !need(r) || !!(detail[r.sid] && (detail[r.sid].items || detail[r.sid].failed));
+  function loadDetail(r) {
+    if (!need(r) || detail[r.sid]) return; detail[r.sid] = {};
+    FB.quizResultDetail(r.sid).then(d => { detail[r.sid] = { items: new Map((d.items || []).map(x => [x.id, x])) }; }).catch(() => { detail[r.sid] = { failed: true }; }).then(() => { paintSection(); next(); });
+  }
+  const view = r => { const d = detail[r.sid]; return d && d.items ? Object.assign({}, r, { items: r.items.map(x => (x.answer === undefined && d.items.has(x.id)) ? Object.assign({}, x, d.items.get(x.id)) : x) }) : r; };
+  /* 결과 한 건의 본문 */
+  function resultBody(r0) {
+    const r = view(r0), max = 3;
+    return [el("div", { class: "qz-score" }, el("b", {}, `총점 ${r.total} / ${r.max}`)),
+      r.summary ? el("div", { class: "qz-sum" }, el("b", {}, "총평 "), r.summary) : null,
+      ...r.items.map((x, i) => el("div", { class: "qz-q" },
+        el("div", { class: "qz-qt" }, el("b", {}, `${i + 1}.`), " ", x.q, pips(x.score, max)),
+        typeof x.answer === "string" ? el("div", { class: "qz-lab" }, "내 답") : null,
+        typeof x.answer === "string" ? el("pre", { class: "qz-ans" + (x.answer ? "" : " empty") }, x.answer || "(무응답)") : null,
+        x.criteria && x.criteria.length ? el("div", { class: "qz-lab" }, "채점 기준") : null,
+        x.criteria && x.criteria.length ? el("ul", { class: "qz-crit" }, x.criteria.map(c => el("li", { class: c.ok === true ? "y" : c.ok === false ? "n" : "" }, c.ok === null ? ico("radio_button_unchecked") : ico(c.ok ? "check_circle" : "cancel", "fill"), c.t))) : null,
+        x.feedback ? el("div", { class: "qz-lab" }, "피드백") : null, x.feedback ? el("div", { class: "qz-fbtxt" }, x.feedback) : null))];
+  }
+  /* 도착 팝업(처음 한 번). 이 장이 그 패턴이면 맨 아래 구역에서 다시 볼 수 있고, 다른 장이면 그 패턴 장의 같은 구역으로 가는 링크가 있다. */
+  function showFeedback(r) {
+    if (fb) return;
+    const bOk = el("button", { type: "button", class: "qbtn primary" }, ico("check"), "확인했어요");
+    bOk.addEventListener("click", () => { markSeen(r.id); closeFb(); next(); });
+    const here = r.slug === SLUG, link = here ? el("a", { class: "qbtn", href: "#qz-feedback", onclick: () => { markSeen(r.id); closeFb(); next(); } }, "이 장 맨 아래에서 다시 보기")
+      : el("a", { class: "qbtn", href: r.slug + ".html#qz-feedback", onclick: () => markSeen(r.id) }, "그 장에서 다시 보기");
+    const box = el("div", { class: "qz-box qz-fb", role: "dialog", "aria-modal": "true", "aria-labelledby": "qz-fb-title" },
+      el("div", { class: "qz-head" }, el("h3", { id: "qz-fb-title" }, ico("rate_review", "fill"), `돌발 퀴즈 피드백 · ${r.title}`)),
+      el("p", { class: "qz-note" }, "이 피드백은 해당 패턴 장의 왼쪽 메뉴 [돌발퀴즈 피드백]에서 언제든 다시 볼 수 있어요."),
+      el("div", { class: "qz-body" }, resultBody(r)),
+      el("div", { class: "qz-btns" }, link, el("span", { class: "qz-grow" }), bOk));
+    fb = el("div", { class: "qz-overlay" }, box); document.body.append(fb); bOk.focus();
+  }
+  /* 아직 안 본 결과가 있고 퀴즈를 풀고 있지 않으면 하나씩 보인다(자세한 내용을 받아 온 뒤에) */
+  function next() {
+    paintBadges(); paintSection();
+    if (fb || (quiz && !quiz.state.final)) return;
+    const unseen = results.filter(x => !seenIds().has(x.id)).sort((a, b) => ms(a) - ms(b));
+    unseen.forEach(loadDetail);
+    const r = unseen.find(ready);
+    if (r) showFeedback(r);
+  }
+  const mine = () => results.filter(r => r.slug === SLUG).sort((a, b) => ms(b) - ms(a));
+
+  /* ---------- 이 장 맨 아래 구역 + 왼쪽 목차 메뉴 (패턴 장에만) ---------- */
+  let section = null, menuLinks = [], io = null;
+  function paintSection() {
+    if (!section) return;
+    const list = mine(); list.forEach(loadDetail);
+    const kids = [el("h2", {}, "돌발퀴즈 피드백"),
+      el("p", { class: "qz-intro" }, "선생님이 이 패턴의 돌발퀴즈를 채점해서 보내 준 피드백이에요. 내가 쓴 답, 채점 기준을 충족했는지, 점수와 피드백을 언제든 다시 볼 수 있어요.")];
+    if (!uid) kids.push(el("p", {}, "로그인한 뒤에 볼 수 있어요."));
+    else if (!loaded) kids.push(el("p", {}, "불러오는 중이에요…"));
+    else if (!list.length) kids.push(el("p", { class: "qz-empty" }, "아직 받은 피드백이 없어요. 선생님이 이 패턴의 돌발퀴즈를 내고 채점해서 보내 주면 여기에 나타나요."));
+    else list.forEach((r, i) => kids.push(el("details", { class: "qz-item", ...(i === 0 || !ready(r) ? { open: "" } : {}) },
+      el("summary", {}, el("b", {}, `${r.title} 돌발퀴즈`), el("span", { class: "qz-when" }, when(r)), el("span", { class: "qz-chip" }, `${r.total} / ${r.max}점`)),
+      ...(ready(r) ? resultBody(r) : [el("p", {}, "자세한 내용을 불러오는 중이에요…")]))));
+    section.replaceChildren(...kids);
+  }
+  function installMenu() {
+    const ch = (TB_DATA.chapters || []).find(c => c.slug === SLUG);
+    if (!ch || ch.group === "intro") return;
+    const main = document.querySelector("main.content");
+    if (main) { section = el("div", { id: "qz-feedback", class: "qz-section" }); const pager = main.querySelector(".pager"); if (pager) main.insertBefore(section, pager); else main.append(section); paintSection();
+      if (typeof IntersectionObserver !== "undefined") { io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { const l = mine(); if (l.length) { l.forEach(r => markSeen(r.id)); paintBadges(); } } }, { threshold: 0.25 }); io.observe(section); } }
+    const mk = cls => { const a = el("a", { href: "#qz-feedback", class: cls }, ico("rate_review"), "돌발퀴즈 피드백 ", el("span", { class: "qz-cnt", hidden: true })); menuLinks.push(a); return a; };
+    const ol = document.querySelector("nav.side-toc ol"); if (ol) ol.append(el("li", { class: "qz-menu-li" }, mk("qz-menu")));
+    const top = document.querySelector(".topbar"); if (top) top.insertBefore(mk("qz-menu qz-menu-top"), top.querySelector(".glossary-link") || top.querySelector(".theme-toggle"));
+    paintBadges();
+  }
+  function paintBadges() {
+    const l = uid ? mine() : [], seen = seenIds(), fresh = l.filter(r => !seen.has(r.id)).length;
+    menuLinks.forEach(a => { const c = a.querySelector(".qz-cnt"); c.hidden = !l.length; c.textContent = String(l.length); c.classList.toggle("new", fresh > 0); a.title = l.length ? `받은 돌발퀴즈 피드백 ${l.length}건` : "받은 돌발퀴즈 피드백 보기"; });
+  }
+
+  /* ---------- 서버와 연결 ---------- */
+  async function syncClock(c) {
+    if (offsetFor === c.sid) return; offsetFor = c.sid;
+    try { const t0 = Date.now(), r = await FB.quizNow(), t1 = Date.now(); offset = r.now - (t0 + t1) / 2; } catch (e) { offset = 0; }
+    update();
+  }
+  /* 다른 장을 보고 있는 동안 퀴즈가 진행 중이면 화면 맨 위에 알림 띠를 띄운다(그 장으로 가는 링크 포함). */
+  let alertBar = null;
+  function paintAlert() {
+    const c = cfg, need = !!(c && c.state === "open" && c.slug !== SLUG && c.endsAt > now());
+    if (!need) { if (alertBar) { alertBar.remove(); alertBar = null; } return; }
+    const ch = (TB_DATA.chapters || []).find(x => x.slug === c.slug), name = ch ? ch.title : c.slug;
+    if (!alertBar) {
+      alertBar = el("div", { class: "qz-alert", role: "alert" });
+      document.body.prepend(alertBar);
+    }
+    if (alertBar.dataset.sid !== c.sid) {
+      alertBar.dataset.sid = c.sid;
+      alertBar.replaceChildren(ico("quiz", "fill"), el("span", {}, `돌발퀴즈가 진행 중입니다. ‘${name}’ 장에서 풀 수 있어요. `), el("a", { href: c.slug + ".html" }, "그 장으로 가기"), el("b", { class: "qz-alert-left" }));
+    }
+    alertBar.querySelector(".qz-alert-left").textContent = " 남은 시간 " + mmss(c.endsAt - now());
+  }
+  function update() {
+    const c = cfg;
+    paintAlert();
+    if (c && c.state === "open" && c.slug === SLUG && c.endsAt > now()) openQuiz(c);
+    else if (quiz && c && quiz.sid === c.sid && !quiz.state.final) quiz.finish();       // 시간이 끝났거나 교사가 마감했다
+    next();
+  }
+  function stop() { [unCfg, unRes].forEach(f => { try { f && f(); } catch (e) {} }); unCfg = unRes = null; cfg = null; results = []; loaded = false; paintAlert(); closeQuiz(); closeFb(); paintBadges(); paintSection(); }
+  function syncUser() {
+    const u = StudentAuth.get(), nextUid = u ? u.uid : null;
+    if (nextUid === uid) return; stop(); uid = nextUid; if (!uid) return;
+    const me = uid;
+    FB.watchQuiz(c => { if (uid !== me) return; cfg = c || null; if (cfg && cfg.state === "open") syncClock(cfg); update(); }).then(f => { if (uid === me && !unCfg) unCfg = f; else f(); }).catch(() => {});
+    FB.watchMyQuizResults(me, rows => { if (uid !== me || !rows) return; results = rows; loaded = true; next(); }).then(f => { if (uid === me && !unRes) unRes = f; else f(); }).catch(() => {});
+  }
+  function init() {
+    if (typeof FB === "undefined" || typeof StudentAuth === "undefined") return;
+    tick = setInterval(() => { if (quiz) quiz.tickUI(); else if (cfg && cfg.state === "open") update(); else if (alertBar) paintAlert(); }, 500);
+    installMenu(); StudentAuth.onChange(syncUser); syncUser();
+  }
+  return { init };
+})();
+QuizUI.init();
+</script>
+</body>
+</html>
